@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <title>Livro na janela</title>
+    <meta
+      name="claude:search"
+      content="Leitor de PDF em livro 3D. A pessoa abre um PDF do computador e folheia páginas que curvam, em um suporte de mesa diante de uma janela com vista para o mar. Um mixer liga chuva, trovoada, ondas, pássaros, vento, lareira, grilos e músicas lo-fi, cada um com volume próprio, e o tempo lá fora acompanha. Páginas na horizontal viram para cima, como um calendário."
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <main id="stage"><canvas id="scene" tabindex="0" role="img" aria-label="Livro 3D sobre um suporte, diante de uma janela com vista para o mar"></canvas></main>
+
+    <section id="welcome" aria-labelledby="welcome-title">
+      <h1 id="welcome-title">Livro na janela</h1>
+      <p>Abra um PDF e leia como um livro de papel, com chuva, mar ou lo-fi ao fundo.</p>
+      <div class="actions">
+        <button class="primary" data-action="open">Abrir PDF</button>
+        <button class="quiet" data-action="sample-novel">Folhear Dom Casmurro</button>
+        <button class="quiet" data-action="sample-album">Ver um álbum na horizontal</button>
+      </div>
+      <p class="note">Você também pode soltar o arquivo aqui. Ele não sai do seu computador.</p>
+    </section>
+
+    <header id="top" class="chrome">
+      <button class="tool" data-action="open" title="Abrir PDF (O)"><svg data-icon="open"></svg><span>Abrir PDF</span></button>
+      <p id="doc"><strong id="doc-title"></strong><span id="doc-author"></span></p>
+      <div class="tools">
+        <button class="tool" id="sounds-button" aria-expanded="false" aria-controls="sounds" title="Sons (S)"><svg data-icon="sound"></svg><span>Sons</span></button>
+        <button class="tool" id="room-button" aria-expanded="false" aria-controls="room" title="Ambiente (A)"><svg data-icon="lamp"></svg><span>Ambiente</span></button>
+        <button class="tool icon-only" data-action="fullscreen" aria-label="Tela cheia" title="Tela cheia (F)"><svg data-icon="fullscreen"></svg></button>
+      </div>
+    </header>
+
+    <nav id="pager" class="chrome" aria-label="Páginas">
+      <button class="tool icon-only" data-action="previous" aria-label="Página anterior" title="Página anterior"><svg data-icon="back"></svg></button>
+      <input id="scrub" type="range" min="1" max="1" value="1" aria-label="Ir para a página" />
+      <form id="jump"><input id="page" inputmode="numeric" autocomplete="off" aria-label="Número da página" /><span id="total"></span></form>
+      <button class="tool icon-only" data-action="next" aria-label="Próxima página" title="Próxima página"><svg data-icon="forward"></svg></button>
+      <span class="gap"></span>
+      <button class="tool icon-only" data-action="view"><svg></svg></button>
+      <button class="tool icon-only zoom" data-action="zoom-out" aria-label="Afastar" title="Afastar (-)"><svg data-icon="minus"></svg></button>
+      <button class="tool icon-only zoom" data-action="zoom-in" aria-label="Aproximar" title="Aproximar (+)"><svg data-icon="plus"></svg></button>
+    </nav>
+
+    <aside id="sounds" class="panel" aria-label="Sons" hidden></aside>
+    <aside id="room" class="panel" aria-label="Ambiente" hidden></aside>
+
+    <button id="wake" class="chrome" hidden><svg data-icon="sound"></svg><span>Tocar os sons da última visita</span></button>
+    <div id="notice" role="status" aria-live="polite"></div>
+    <div id="drop" hidden><p>Solte o PDF para encadernar</p></div>
+
+    <dialog id="password">
+      <form method="dialog">
+        <h2>Este PDF pede senha</h2>
+        <p id="password-hint"></p>
+        <input id="password-input" type="password" autocomplete="off" aria-label="Senha do PDF" />
+        <div class="actions"><button class="primary" value="ok">Abrir</button><button class="quiet" value="cancel" formnovalidate>Cancelar</button></div>
+      </form>
+    </dialog>
+
+    <input id="pdf-file" type="file" accept="application/pdf,.pdf" hidden />
+    <input id="audio-file" type="file" accept="audio/*" multiple hidden />
+    <noscript>O leitor precisa de JavaScript para montar o livro.</noscript>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

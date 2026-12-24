@@ -1,0 +1,163 @@
+import type { SoundDef } from './catalog'
+import type { Mixer } from './mixer'
+import { chain, gain } from './noise'
+import { coverMove, pageTurn } from './paper'
+import type { Voice, VoiceCues } from './voice'
+
+/** Quanto o som é programado à frente; cobre a lentidão dos relógios em abas de fundo. */
+const AHEAD = 1.8
+const FADE = 0.12
+const PAPER_ID = 'folhas'
+
+interface Strip {
+  gain: GainNode
+  voice: Voice
+  character: number
+}
+
+interface OwnTrack {
+  name: string
+  element: HTMLAudioElement
+  url: string
+}
+
+/** Liga o estado do mixer ao Web Audio: uma faixa independente por fonte. */
+export class AudioEngine {
+  private ctx: AudioContext | null = null
+  private master: GainNode | null = null
+  private readonly strips = new Map<string, Strip>()
+  private readonly tracks = new Map<string, OwnTrack>()
+  private paper: GainNode | null = null
+
+  constructor(
+    private readonly mixer: Mixer,
+    private readonly sounds: SoundDef[],
+    private readonly cues: VoiceCues,
+  ) {
+    mixer.subscribe((id) => (id === null ? this.syncAll() : this.sync(id)))
+    setInterval(() => this.schedule(), 350)
+  }
+
+  get running(): boolean {
+    return this.ctx?.state === 'running'
+  }
+
+  /** Navegadores só liberam áudio depois de um gesto; chame a partir de um clique ou tecla. */
+  async unlock(): Promise<void> {
+    if (!this.ctx) {
+      const ctx = new AudioContext({ latencyHint: 'playback' })
+      this.ctx = ctx
+      this.master = gain(ctx, 0)
+      const limiter = ctx.createDynamicsCompressor()
+      limiter.threshold.value = -9
+      limiter.knee.value = 8
+      limiter.ratio.value = 12
+      limiter.attack.value = 0.004
+      limiter.release.value = 0.22
+      chain(this.master, limiter, ctx.destination)
+      this.paper = gain(ctx, this.mixer.gain(PAPER_ID))
+      this.paper.connect(this.master)
+    }
+    if (this.ctx.state === 'suspended') await this.ctx.resume()
+    this.syncAll()
+  }
+
+  turnPage(effort: number): void {
+    if (this.running && this.mixer.gain(PAPER_ID) > 0) pageTurn(this.ctx!, this.paper!, effort)
+  }
+
+  moveCover(opening: boolean): void {
+    if (this.running && this.mixer.gain(PAPER_ID) > 0) coverMove(this.ctx!, this.paper!, opening)
+  }
+
+  /** Inclui um arquivo de áudio do leitor como mais uma fonte. Devolve o id da fonte. */
+  addFile(file: File): Promise<{ id: string; name: string }> {
+    const url = URL.createObjectURL(file)
+    const element = new Audio(url)
+    element.loop = true
+    return new Promise((resolve, reject) => {
+      element.addEventListener('canplay', () => {
+        const id = `arquivo-${crypto.randomUUID()}`
+        const name = file.name.replace(/\.[^.]+$/, '')
+        this.tracks.set(id, { name, element, url })
+        resolve({ id, name })
+      }, { once: true })
+      element.addEventListener('error', () => {
+        URL.revokeObjectURL(url)
+        reject(new Error('formato não suportado'))
+      }, { once: true })
+    })
+  }
+
+  removeFile(id: string): void {
+    const track = this.tracks.get(id)
+    if (!track) return
+    this.close(id)
+    track.element.pause()
+    URL.revokeObjectURL(track.url)
+    this.tracks.delete(id)
+  }
+
+  private syncAll(): void {
+    if (!this.ctx) return
+    this.master!.gain.setTargetAtTime(this.mixer.masterGain(), this.ctx.currentTime, FADE)
+    for (const id of new Set([...this.mixer.ids(), ...this.strips.keys()])) this.sync(id)
+  }
+
+  private sync(id: string): void {
+    if (!this.ctx) return
+    const now = this.ctx.currentTime
+    if (id === PAPER_ID) return void this.paper!.gain.setTargetAtTime(this.mixer.gain(id), now, FADE)
+    const known = this.mixer.ids().includes(id)
+    const level = known ? this.mixer.gain(id) : 0
+    if (level === 0) return this.close(id)
+
+    const sound = this.sounds.find((s) => s.id === id)
+    const { character } = this.mixer.channel(id)
+    let strip = this.strips.get(id)
+    if (!strip) {
+      const node = gain(this.ctx, 0)
+      node.connect(this.master!)
+      const voice = sound ? sound.make(this.ctx, node, character, this.cues) : this.fileVoice(id, node)
+      if (!voice) return
+      strip = { gain: node, voice, character }
+      this.strips.set(id, strip)
+      voice.schedule?.(now + AHEAD)
+    }
+    strip.gain.gain.setTargetAtTime(level * (sound?.trim ?? 1), now, FADE)
+    if (strip.character !== character) {
+      strip.character = character
+      strip.voice.tune?.(character)
+    }
+  }
+
+  /** Some aos poucos e só então encerra, sem estalo. */
+  private close(id: string): void {
+    const strip = this.strips.get(id)
+    if (!strip || !this.ctx) return
+    this.strips.delete(id)
+    strip.gain.gain.setTargetAtTime(0, this.ctx.currentTime, FADE)
+    setTimeout(() => {
+      strip.voice.stop()
+      strip.gain.disconnect()
+    }, FADE * 7000)
+  }
+
+  private schedule(): void {
+    if (!this.running) return
+    for (const { voice } of this.strips.values()) voice.schedule?.(this.ctx!.currentTime + AHEAD)
+  }
+
+  private fileVoice(id: string, out: AudioNode): Voice | null {
+    const track = this.tracks.get(id)
+    if (!track) return null
+    // Um elemento só pode ser ligado uma vez ao contexto, então cada retomada usa um novo.
+    const element = new Audio(track.url)
+    element.loop = true
+    element.currentTime = track.element.currentTime
+    track.element = element
+    this.ctx!.createMediaElementSource(element).connect(out)
+    void element.play().catch(() => undefined)
+    return { stop: () => element.pause() }
+  }
+}

@@ -13,10 +13,10 @@
   <body>
     <section id="start" aria-labelledby="start-title">
       <h1 id="start-title">Livro na janela</h1>
-      <p>Como você quer começar? Os sons tocam sozinhos.</p>
+      <p>Como você quer começar?</p>
       <div class="choices">
-        <button data-action="book"><svg data-icon="spread"></svg><strong>Livro com sons</strong><span>Abra um PDF e leia em um livro 3D, diante do mar.</span></button>
-        <button data-action="sleep"><svg data-icon="sound"></svg><strong>Só os sons</strong><span>Tela escura, para relaxar ou dormir. Leve para o celular.</span></button>
+        <button data-action="book"><svg data-icon="spread"></svg><strong>Livro com sons</strong><span>Algumas histórias pedem chuva na janela e nenhuma pressa.</span></button>
+        <button data-action="sleep"><svg data-icon="sound"></svg><strong>Só os sons</strong><span>Tela escura, para relaxar ou dormir.</span></button>
       </div>
     </section>
 
@@ -64,15 +64,15 @@
     <aside id="sounds" class="panel chrome" aria-label="Sons" hidden></aside>
 
     <section id="sleep" aria-label="Só os sons, para dormir" hidden>
+      <button id="sleep-back" class="tool icon-only" data-action="sleep"><svg data-icon="arrow"></svg></button>
       <div id="bedside">
         <time id="clock"></time>
         <p id="sleep-status" role="status"></p>
         <h2>Parar os sons em</h2>
         <div id="sleep-times"></div>
         <div class="actions">
-          <button class="primary" id="sleep-play">Pausar</button>
+          <button class="primary" id="sleep-play"><svg></svg></button>
           <button class="quiet" data-action="fullscreen">Tela cheia</button>
-          <button class="quiet" data-action="sleep">Voltar ao livro</button>
         </div>
         <p class="note">A tela apaga sozinha e os sons continuam. Mexa o mouse ou toque nela para ver os controles de novo.</p>
       </div>

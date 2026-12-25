@@ -4,6 +4,7 @@ import { SleepTimer } from '../audio/sleep-timer'
 import { load, save } from '../storage'
 import { isTouch } from '../touch'
 import { $, choices, cover } from './dom'
+import { setIcon } from './icons'
 import { ScreenLock } from './screen-lock'
 import { LULLABY, playSomething } from './sound-panel'
 
@@ -127,7 +128,12 @@ export class SleepScreen {
   private show(): void {
     const { mixer, timer, playing } = this
     $('#clock').textContent = clock(Date.now())
-    this.play.textContent = mixer.silenced ? 'Tocar' : 'Pausar'
+    const next = mixer.silenced ? 'Tocar' : 'Pausar'
+    if (this.play.title !== next) {
+      this.play.title = next
+      this.play.setAttribute('aria-label', next)
+      setIcon($<SVGElement>('svg', this.play), mixer.silenced ? 'play' : 'pause')
+    }
     const text =
       mixer.silenced && this.stoppedAt !== null ? `Os sons pararam às ${clock(this.stoppedAt)}.`
       : mixer.silenced ? 'Sons pausados.'

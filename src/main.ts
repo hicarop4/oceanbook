@@ -75,7 +75,9 @@ function toggleSleep(): void {
   if (!sleep.open) {
     // Primeiro a interface acorda, porque o que está escondido não recebe foco.
     presence.wake()
-    $('#bedside [data-action="sleep"]').textContent = room ? 'Voltar ao livro' : 'Voltar ao início'
+    const back = $('#sleep-back')
+    back.title = room ? 'Voltar ao livro' : 'Voltar ao início'
+    back.setAttribute('aria-label', back.title)
     return sleep.enter()
   }
   leaveSleep()

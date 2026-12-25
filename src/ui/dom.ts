@@ -42,6 +42,22 @@ export function paint(input: HTMLInputElement): void {
   input.style.setProperty('--v', `${((Number(value) - Number(min)) / span) * 100}%`)
 }
 
+/**
+ * Enquanto `screen` ocupa a tela, o teclado e os leitores de tela não alcançam o que está atrás.
+ * Quem chama recebe a função que desfaz isso e devolve o foco a quem o tinha.
+ */
+export function cover(screen: HTMLElement): () => void {
+  const focused = document.activeElement
+  const behind = [...document.querySelectorAll<HTMLElement>('body > :is(main, section, header, nav, aside, button)')].filter((part) => part !== screen && !part.inert)
+  for (const part of behind) part.inert = true
+  return () => {
+    for (const part of behind) part.inert = false
+    // O navegador demora a tirar o foco de um botão que acabou de sumir com a tela.
+    if (screen.contains(document.activeElement)) (document.activeElement as HTMLElement).blur()
+    if (focused instanceof HTMLElement) focused.focus({ preventScroll: true })
+  }
+}
+
 /** Grupo em que só uma opção vale por vez, navegável pelas setas. */
 export function choices<T extends string>(label: string, className: string, options: [T, string][], value: T, onPick: (value: T) => void) {
   const group = el('div', { className, attrs: { role: 'radiogroup', 'aria-label': label } })

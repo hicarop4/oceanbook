@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { compiled } from './compile'
 import { COVER, FullScreen } from './fullscreen'
 
 /**
@@ -250,37 +251,69 @@ void surface(vec2 uv, out vec3 albedo, out float height, out float rough) {
 
 export type SurfaceName = keyof typeof RECIPES
 
-/** Desenha os materiais na placa de vídeo, em alta resolução, na primeira vez em que são pedidos. */
+interface Painting {
+  surface: Surface
+  size: number
+  layers: THREE.WebGLRenderTarget[]
+  material: THREE.ShaderMaterial
+}
+
+/** Desenha os materiais na placa de vídeo, em vez de baixá-los prontos. */
 export class Surfaces {
-  private readonly made = new Map<SurfaceName, { surface: Surface; draw(): void }>()
+  private readonly made = new Map<SurfaceName, Painting>()
   private readonly screen = new FullScreen()
+  private painted = false
 
   constructor(
     private readonly renderer: THREE.WebGLRenderer,
     /** Fração da resolução cheia. */
-    private readonly detail: number,
+    private detail: number,
   ) {}
 
+  /** A textura já pode ir para os objetos; a imagem dela chega em `paint`. */
   get(name: SurfaceName): Surface {
     let made = this.made.get(name)
     if (!made) {
       made = this.prepare(RECIPES[name])
-      made.draw()
       this.made.set(name, made)
+      if (this.painted) this.draw(made)
     }
     return made.surface
   }
 
-  /** O navegador pode tomar de volta a memória de vídeo; aqui tudo é desenhado outra vez. */
-  restore(): void {
-    for (const { draw } of this.made.values()) draw()
+  /** Desenha tudo o que foi pedido até aqui, sem travar a página enquanto compila. */
+  async paint(onStep: (fraction: number) => void): Promise<void> {
+    for (const { material, layers } of this.made.values()) this.screen.compile(this.renderer, material, layers[0])
+    await compiled(this.renderer, onStep)
+    this.restore()
+    this.painted = true
   }
 
-  private prepare({ glsl, relief, size }: Recipe) {
+  /** O navegador pode tomar de volta a memória de vídeo; aqui tudo é desenhado outra vez. */
+  restore(): void {
+    for (const made of this.made.values()) this.draw(made)
+  }
+
+  set resolution(detail: number) {
+    if (detail === this.detail) return
+    this.detail = detail
+    for (const { size, layers } of this.made.values()) {
+      this.sides(size).forEach((side, i) => layers[i].setSize(side, side))
+    }
+    if (this.painted) this.restore()
+  }
+
+  /** Cor, relevo e aspereza; a aspereza varia pouco e fica com metade do tamanho. */
+  private sides(size: number): [number, number, number] {
     const side = Math.min(size * this.detail, this.renderer.capabilities.maxTextureSize)
-    const layer = (side: number, colorSpace: THREE.ColorSpace) => {
+    return [side, side, side / 2]
+  }
+
+  private prepare({ glsl, relief, size }: Recipe): Painting {
+    const spaces = [THREE.SRGBColorSpace, THREE.NoColorSpace, THREE.NoColorSpace]
+    const layers = this.sides(size).map((side, i) => {
       const target = new THREE.WebGLRenderTarget(side, side, {
-        colorSpace,
+        colorSpace: spaces[i],
         depthBuffer: false,
         generateMipmaps: true,
         minFilter: THREE.LinearMipmapLinearFilter,
@@ -290,24 +323,23 @@ export class Surfaces {
       })
       target.texture.channel = 1
       return target
-    }
-    const layers = [layer(side, THREE.SRGBColorSpace), layer(side, THREE.NoColorSpace), layer(side / 2, THREE.NoColorSpace)]
-    const draw = () => {
-      const material = new THREE.ShaderMaterial({
-        vertexShader: COVER,
-        fragmentShader: COMMON + glsl + MAIN,
-        depthTest: false,
-        uniforms: { uTexel: { value: new THREE.Vector2() }, uRelief: { value: relief }, uOutput: { value: 0 } },
-      })
-      layers.forEach((target, output) => {
-        material.uniforms.uOutput.value = output
-        material.uniforms.uTexel.value.setScalar(1 / target.width)
-        this.screen.draw(this.renderer, material, target)
-      })
-      material.dispose()
-    }
+    })
+    const material = new THREE.ShaderMaterial({
+      vertexShader: COVER,
+      fragmentShader: COMMON + glsl + MAIN,
+      depthTest: false,
+      uniforms: { uTexel: { value: new THREE.Vector2() }, uRelief: { value: relief }, uOutput: { value: 0 } },
+    })
     const [map, normalMap, roughnessMap] = layers.map((target) => target.texture)
-    return { surface: { map, normalMap, roughnessMap }, draw }
+    return { surface: { map, normalMap, roughnessMap }, size, layers, material }
+  }
+
+  private draw({ layers, material }: Painting): void {
+    layers.forEach((target, output) => {
+      material.uniforms.uOutput.value = output
+      material.uniforms.uTexel.value.setScalar(1 / target.width)
+      this.screen.draw(this.renderer, material, target)
+    })
   }
 }
 

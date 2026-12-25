@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { fuse } from '../fuse'
 import { lathe } from '../shapes'
 import { repeatUv, type Surfaces } from '../surfaces'
 import { brassMaterial } from './common'
@@ -57,6 +58,7 @@ export class Lamp {
       lathe([[0.026, 0.2], [0.022, 0.6], [0.034, 0.625], [0.034, 0.655], [0.022, 0.68], [0.02, 1.24], [0.032, 1.26], [0.032, 1.29], [0.018, 1.32]], brass, [1, 2]),
       arm, cup, tube, knob, chain, this.beam, this.beam.target, this.spill,
     )
+    fuse(this.group)
     this.beam.position.set(0, 1.44, 0.26)
     this.beam.target.position.set(0, 0, 0.62)
     this.beam.castShadow = true

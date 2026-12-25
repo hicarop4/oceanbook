@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { SERIF } from '../../fonts'
 import { between, seeded } from '../../random'
+import { fuse } from '../fuse'
 import { box } from '../shapes'
 import { projectUv, type Surfaces } from '../surfaces'
 import { painted } from './common'
@@ -41,7 +42,7 @@ export function bookStack(surfaces: Surfaces): THREE.Group {
     stack.add(book)
     y += t
   }
-  return stack
+  return fuse(stack)
 }
 
 /** Título em película dourada, com um filete de cada lado. */

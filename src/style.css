@@ -1,4 +1,4 @@
-/* Só o alfabeto latino: o arquivo final leva as fontes embutidas. */
+/* Só o alfabeto latino. */
 @font-face { font-family: 'Literata Variable'; font-weight: 200 900; font-display: swap; src: url('@fontsource-variable/literata/files/literata-latin-wght-normal.woff2') format('woff2'); }
 @font-face { font-family: 'Literata Variable'; font-weight: 200 900; font-style: italic; font-display: swap; src: url('@fontsource-variable/literata/files/literata-latin-wght-italic.woff2') format('woff2'); }
 @font-face { font-family: 'Atkinson Hyperlegible Next Variable'; font-weight: 200 800; font-display: swap; src: url('@fontsource-variable/atkinson-hyperlegible-next/files/atkinson-hyperlegible-next-latin-wght-normal.woff2') format('woff2'); }
@@ -11,6 +11,7 @@
   --page: #f2f4ec;
   --page-soft: #bccdc2;
   --line: #2b5a4e;
+  --track: #3f6a5e;
   --alert: #ff9c86;
   --serif: 'Literata Variable', Georgia, serif;
   --sans: 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
@@ -55,7 +56,7 @@ body.reading #welcome { opacity: 0; visibility: hidden; }
 
 /* Barras: somem sozinhas durante a leitura */
 .chrome { transition: opacity 0.45s, translate 0.45s, visibility 0.45s; }
-body:not(.reading) :is(#top, #pager, #popup), body.idle .chrome { opacity: 0; visibility: hidden; }
+body:not(.reading) :is(#top, #pager), body.idle .chrome { opacity: 0; visibility: hidden; }
 body.idle #top { translate: 0 -10px; }
 body.idle, body.idle * { cursor: none !important; }
 #top { position: fixed; inset: 14px var(--edge) auto; display: flex; align-items: center; gap: 14px; pointer-events: none; }
@@ -75,32 +76,20 @@ body.idle #pager { translate: -50% 10px; }
 
 /* Controles deslizantes */
 input[type='range'] { --v: 50%; appearance: none; width: 100%; height: 28px; margin: 0; background: none; cursor: pointer; }
-input[type='range']::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--fill, var(--glow)) var(--v), #3f6a5e var(--v)); }
-input[type='range']::-moz-range-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--fill, var(--glow)) var(--v), #3f6a5e var(--v)); }
+input[type='range']::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--fill, var(--glow)) var(--v), var(--track) var(--v)); }
+input[type='range']::-moz-range-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--fill, var(--glow)) var(--v), var(--track) var(--v)); }
 input[type='range']::-webkit-slider-thumb { appearance: none; width: 18px; height: 18px; margin-top: -7px; border-radius: 50%; background: var(--page); box-shadow: 0 1px 4px rgb(0 0 0 / 0.4); }
 input[type='range']::-moz-range-thumb { width: 18px; height: 18px; border: 0; border-radius: 50%; background: var(--page); }
 
-/* Popup da direita: aparece quando o mouse vai até lá, por cima da cena, sem mover o livro */
-#popup { position: fixed; inset: 16px var(--edge) 82px auto; display: flex; align-items: center; gap: 10px; pointer-events: none; }
-#popup > * { pointer-events: auto; }
-.tools { display: flex; flex-direction: column; gap: 2px; padding: 4px; border-radius: 14px; background: rgb(15 58 49 / 0.96); transition: translate 0.45s cubic-bezier(0.2, 0.8, 0.3, 1); }
-.tools .tool { flex-direction: column; gap: 4px; width: 84px; min-height: 66px; padding: 0; font-size: 14px; }
-@media (hover: hover) {
-  body.reading:not(.popup) #popup { opacity: 0; visibility: hidden; }
-  body:is(.idle, :not(.popup)) .tools { translate: 28px 0; }
-}
-@media (hover: none) {
-  #popup { inset: 14px var(--edge) auto auto; }
-  .tools { flex-direction: row; padding: 2px; }
-  .tools .tool { flex-direction: row; gap: 8px; width: auto; min-height: 44px; padding: 0 14px; font-size: inherit; }
-  .tools .tool:last-child { width: 44px; padding: 0; }
-  .tools .tool:last-child span { display: none; }
-  #top { right: calc(var(--edge) + 272px); }
-  #popup .panel { position: fixed; inset: 76px var(--edge) 16px auto; }
+/* Sons, ambiente, dormir e tela cheia */
+.tools { display: flex; gap: 2px; padding: 2px; }
+@media (max-width: 1000px) {
+  .tools .tool { width: 46px; padding: 0; }
+  .tools .tool span { display: none; }
 }
 
 /* Painéis */
-.panel { align-self: stretch; width: 356px; overflow-y: auto; overscroll-behavior: contain; padding: 18px 18px 22px; border-radius: 14px; background: rgb(15 58 49 / 0.96); scrollbar-width: thin; scrollbar-color: #4d7a6d transparent; animation: arrive 0.32s cubic-bezier(0.2, 0.8, 0.3, 1); }
+.panel { position: fixed; inset: 76px var(--edge) 82px auto; width: 356px; overflow-y: auto; overscroll-behavior: contain; padding: 18px 18px 22px; border-radius: 14px; background: rgb(15 58 49 / 0.96); scrollbar-width: thin; scrollbar-color: var(--track) transparent; animation: arrive 0.32s cubic-bezier(0.2, 0.8, 0.3, 1); }
 @keyframes arrive { from { opacity: 0; translate: 18px 0; } }
 .panel h2 { font: 550 17px/1.3 var(--serif); margin: 22px 0 6px; }
 .panel h2:first-child { margin-top: 0; }
@@ -122,6 +111,7 @@ input[type='range']::-moz-range-thumb { width: 18px; height: 18px; border: 0; bo
 .source .level { grid-column: 2; height: 24px; }
 .source output { grid-column: 3; grid-row: 1 / 3; text-align: right; font-size: 15px; font-variant-numeric: tabular-nums; }
 .source:not(.on) { --fill: #7d9d91; }
+#sleep .source:not(.on) { --fill: #4d6058; }
 .source:not(.on) output, .source:not(.on) .name { color: var(--page-soft); }
 .source .remove { grid-column: 3; grid-row: 1 / 3; justify-self: end; width: 40px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 9px; background: none; color: var(--page-soft); }
 .source .remove:hover { background: var(--line); color: var(--page); }
@@ -143,12 +133,41 @@ input[type='range']::-moz-range-thumb { width: 18px; height: 18px; border: 0; bo
 .check { display: flex; align-items: center; gap: 12px; min-height: 48px; margin-top: 12px; cursor: pointer; }
 .check input { width: 22px; height: 22px; accent-color: var(--glow); }
 
+/* Só os sons: o quarto às escuras, com um relógio de cabeceira. As cores são as da luminária quase apagada. */
+#sleep { --glass-deep: #081210; --glow: #b98a48; --page: #b3a78c; --page-soft: #8d8772; --line: #1e312b; --track: #263b34; position: fixed; inset: 0; z-index: 2; display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 400px); gap: 24px; padding: 24px clamp(20px, 5vw, 72px); overflow-y: auto; background: #040907; color: var(--page); scrollbar-color: var(--track) transparent; transition: background 2s; animation: dusk 0.9s; }
+@keyframes dusk { from { opacity: 0; } }
+/* Apaga só com a opacidade, para o teclado e os leitores de tela seguirem alcançando tudo. O toque que acorda a tela não aperta nada. */
+#sleep > * { visibility: visible; transition: opacity 0.8s, pointer-events 0s 0.35s allow-discrete; }
+body.idle #sleep { background: #000; scrollbar-color: transparent transparent; }
+body.idle #sleep > * { opacity: 0; pointer-events: none; transition: opacity 2s, pointer-events 0s 2s allow-discrete; }
+#bedside { align-self: center; display: grid; gap: 14px; justify-items: start; }
+#clock { margin-left: -0.05em; font: 400 clamp(84px, min(15vw, 24vh), 208px) / 0.95 var(--serif); font-variant-numeric: lining-nums tabular-nums; letter-spacing: -0.03em; color: #a3936f; }
+#sleep-status { font-size: 19px; }
+#sleep h2 { font: 550 17px/1.3 var(--serif); }
+#bedside h2 { margin-top: 18px; }
+#bedside .actions { margin-top: 18px; }
+#bedside .note { max-width: 46ch; font-size: 15px; color: var(--page-soft); }
+#sleep .primary:hover { background: #cc9c58; }
+#sleep .quiet { background: none; border-color: #46594f; }
+#sleep .quiet:hover { border-color: var(--page-soft); }
+#sleep .panel { position: static; width: auto; max-height: none; padding: 0 12px 0 0; border-radius: 0; background: none; animation: none; }
+
+/* Carregamento: folhas de um livro visto de topo, que viram conforme o trabalho anda */
+#loading { position: fixed; inset: 0; z-index: 3; display: grid; place-content: center; justify-items: center; gap: 22px; padding: 24px; text-align: center; background: rgb(8 32 27 / 0.95); transition: opacity 0.6s; animation: dusk 0.25s; }
+#loading.first { background: var(--glass-deep); animation: none; }
+#loading.leaving { opacity: 0; pointer-events: none; }
+#loading p { max-width: 44ch; font: 500 19px/1.4 var(--serif); overflow-wrap: anywhere; }
+.volume { position: relative; width: 176px; height: 92px; border-bottom: 4px solid #3a7362; border-radius: 0 0 3px 3px; }
+.volume i { position: absolute; left: 50%; bottom: 1px; width: 82px; height: 2px; border-radius: 1px; background: var(--page); transform-origin: 0 50%; transform: rotate(calc(-1deg * (4 + (9 - var(--i)) * 3))); transition: transform 0.75s cubic-bezier(0.45, 0.05, 0.3, 1); }
+.volume i.turned { transform: rotate(calc(-1deg * (176 - var(--i) * 3))); background: var(--glow); transition: transform 0.75s cubic-bezier(0.45, 0.05, 0.3, 1), background 0.75s; }
+.failed .volume { display: none; }
+
 /* Avisos */
 #wake { position: fixed; bottom: 82px; left: 50%; translate: -50% 0; display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 0 18px; border: 0; border-radius: 10px; background: var(--glow); color: #1b2a1d; font-weight: 600; white-space: nowrap; }
-#notice { position: fixed; top: 80px; left: 50%; translate: -50% 0; max-width: min(460px, 100vw - 40px); padding: 12px 18px; border-radius: 10px; background: var(--glass-deep); border: 1px solid var(--line); opacity: 0; visibility: hidden; transition: opacity 0.3s, visibility 0.3s; }
+#notice { position: fixed; z-index: 4; top: 80px; left: 50%; translate: -50% 0; max-width: min(460px, 100vw - 40px); padding: 12px 18px; border-radius: 10px; background: var(--glass-deep); border: 1px solid var(--line); opacity: 0; visibility: hidden; transition: opacity 0.3s, visibility 0.3s; }
 #notice.show { opacity: 1; visibility: visible; }
 #notice.error { border-color: var(--alert); }
-#drop { position: fixed; inset: 14px; display: grid; place-items: center; border: 2px dashed var(--glow); border-radius: 18px; background: rgb(8 32 27 / 0.82); pointer-events: none; }
+#drop { position: fixed; z-index: 4; inset: 14px; display: grid; place-items: center; border: 2px dashed var(--glow); border-radius: 18px; background: rgb(8 32 27 / 0.82); pointer-events: none; }
 #drop p { font: 500 clamp(26px, 4vw, 44px) var(--serif); }
 dialog { width: min(400px, 100vw - 32px); padding: 24px; border: 1px solid var(--line); border-radius: 14px; background: var(--glass); color: var(--page); }
 dialog::backdrop { background: rgb(4 18 15 / 0.6); }
@@ -162,6 +181,10 @@ dialog input { height: 48px; padding: 0 14px; border: 1px solid #5d8578; border-
   #welcome h1 { font-size: 38px; }
   #welcome p { font-size: 17px; }
   .actions > * { flex: 1 1 auto; }
+  /* Embaixo estão os botões da abertura. */
+  body:not(.reading) #wake { inset: 14px auto auto 50%; }
+  #sleep { grid-template-columns: minmax(0, 1fr); align-content: start; }
+  #sleep .panel { overflow: visible; }
 }
 @media (max-width: 700px) {
   :root { --edge: 10px; }
@@ -170,18 +193,8 @@ dialog input { height: 48px; padding: 0 14px; border: 1px solid #5d8578; border-
   #top > button { width: 46px; padding: 0; }
   .zoom, .gap, #scrub { display: none; }
   #pager { justify-content: space-between; width: min(320px, 100vw - 20px); }
-  #popup .panel { position: fixed; inset: auto 0 0; width: auto; max-height: 56vh; border-radius: 16px 16px 0 0; background: var(--glass); animation-name: rise; }
+  .panel { inset: auto 0 0; width: auto; max-height: 56vh; border-radius: 16px 16px 0 0; background: var(--glass); animation-name: rise; }
   @keyframes rise { from { opacity: 0; translate: 0 24px; } }
-}
-@media (max-width: 700px) and (hover: hover) {
-  /* O painel sobe de baixo, então os botões ficam na parte de cima. */
-  #popup { top: 10px; align-items: flex-start; }
-}
-@media (max-width: 700px) and (hover: none) {
-  #popup { top: 10px; }
-  .tools .tool, .tools .tool:last-child { width: 46px; padding: 0; }
-  .tools .tool span { display: none; }
-  #top { right: calc(var(--edge) + 154px); }
 }
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { transition-duration: 0.01s !important; animation-duration: 0.01s !important; }

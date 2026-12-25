@@ -9,17 +9,21 @@ import * as THREE from 'three'
 const SOFT = /* glsl */ `
 				float reach = shadowRadius * 0.001;
 				float phi = interleavedGradientNoise( gl_FragCoord.xy ) * PI2;
-				int taps = shadowMapSize.x > 3000.0 ? 18 : shadowMapSize.x > 1500.0 ? 10 : 5;
+				int taps = shadowMapSize.x > 3000.0 ? 18 : shadowMapSize.x > 1500.0 ? 12 : 8;
+				int used = 0;
 				shadow = 0.0;
 				for ( int i = 0; i < 18; i ++ ) {
 					if ( i >= taps ) break;
-					vec2 offset = vogelDiskSample( i, taps, phi ) * reach;
+					// As quatro primeiras já cobrem o disco: se concordam, não há penumbra aqui.
+					if ( i == 4 && ( shadow == 0.0 || shadow == 4.0 ) ) break;
+					vec2 offset = vogelDiskSample( ( i * 7 + taps - 1 ) % taps, taps, phi ) * reach;
 					vec3 ray = vec3( offset, - length( offset ) * SOFT_SLOPE );
 					float lit = texture( shadowMap, shadowCoord.xyz + ray );
 					lit = min( lit, texture( shadowMap, shadowCoord.xyz + ray * 0.28 ) );
 					shadow += min( lit, texture( shadowMap, shadowCoord.xyz + ray * 0.05 ) );
+					used ++;
 				}
-				shadow /= float( taps );
+				shadow /= float( used );
 			}`
 
 /** Precisa rodar antes de qualquer material ser compilado. */

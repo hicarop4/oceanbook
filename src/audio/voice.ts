@@ -13,6 +13,8 @@ export interface Voice {
 export interface VoiceCues {
   /** Um relâmpago deve aparecer agora; o trovão vem depois. */
   onStrike(power: number, inSeconds: number): void
+  /** Uma gravação não chegou, e o som ficou mudo ou incompleto. */
+  onMissing(): void
 }
 
 export type VoiceMaker = (ctx: BaseAudioContext, out: AudioNode, character: number, cues: VoiceCues) => Voice

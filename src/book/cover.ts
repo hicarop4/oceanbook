@@ -18,6 +18,8 @@ const CLOTHS = ['#1d4a47', '#5c2433', '#233d5c', '#3c4a2b', '#4a2d4d', '#6a4a23'
 /** Capa dura: duas pastas e a lombada, articuladas como as de um livro costurado. */
 export class Cover {
   readonly group = new THREE.Group()
+  /** Cumprida quando a frente está pintada, ou não pôde ser. */
+  readonly painted: Promise<void>
   private readonly front = new THREE.Group()
   private readonly back = new THREE.Group()
   private readonly spine: THREE.Mesh
@@ -42,7 +44,11 @@ export class Cover {
     // O tecido vira para dentro e a guarda termina antes da borda.
     const liningFace = facePlane(plan.binding, width, length, OVERHANG * 0.7)
     const spineBoard = new RoundedBoxGeometry(1, BOARD, length, 2, BOARD * 0.4)
-    const art = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 1, normalMap: weave.normalMap, envMapIntensity: 1.1 })
+    // Já nasce com todos os mapas, ainda que provisórios: ganhar um depois obrigaria a compilar de novo.
+    const { map } = lining
+    const art = new THREE.MeshStandardMaterial({ map, roughnessMap: map, metalnessMap: map, normalMap: weave.normalMap, metalness: 1, envMapIntensity: 1.1 })
+    // A prensa que grava o título achata a trama do tecido.
+    art.normalScale.setScalar(0.45)
     projectUv(board, WEAVE)
     projectUv(face, WEAVE)
     projectUv(spineBoard, WEAVE, 'z')
@@ -72,7 +78,7 @@ export class Cover {
     this.spine.castShadow = this.spine.receiveShadow = true
     this.group.add(this.spine)
 
-    void paintFront(source, plan, this.painting.signal).then(({ color, map, finish }) => {
+    this.painted = paintFront(source, plan, this.painting.signal).then(({ color, map, finish }) => {
       if (this.painting.signal.aborted) {
         map.dispose()
         finish.dispose()
@@ -81,12 +87,11 @@ export class Cover {
       cloth.color.set(color)
       art.map = map
       art.roughnessMap = art.metalnessMap = finish
-      art.needsUpdate = true
       title.visible = true
       this.disposables.push(map, finish)
       lining.map?.dispose()
       lining.map = paintEndpaper(cloth.color)
-    })
+    }).catch((error) => console.warn('A capa ficou sem título', error))
   }
 
   /** Papel de guarda, no tom do tecido da capa. */

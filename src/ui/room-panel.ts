@@ -62,7 +62,7 @@ export class RoomPanel {
       rotate,
       el('h2', { textContent: 'Qualidade da imagem' }),
       quality.group,
-      el('p', { className: 'hint', textContent: 'A automática começa na máxima e só diminui se a animação perder a fluidez.' }),
+      el('p', { className: 'hint', textContent: 'A automática é leve e diminui mais se a animação perder a fluidez. A máxima capricha em sombras e reflexos, mas pede uma boa placa de vídeo.' }),
       el('label', { className: 'check' }, still, 'Menos movimento na cena'),
     )
   }

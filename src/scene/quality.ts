@@ -1,16 +1,16 @@
-/** Automática segue o ritmo da animação; as outras ficam fixas. */
+/** Automática nasce leve e alivia mais se faltar fluidez; as outras ficam fixas. */
 export type QualityChoice = 'auto' | 'max' | 'light'
 
 /** O que a cena desenha em cada nível. Trocar de nível não recompila nenhum material. */
 export interface Quality {
   /** Fração da resolução da tela. */
   pixels: number
-  /** Amostras por pixel nas bordas dos objetos. */
+  /** Densidade máxima aproveitada, em pixels físicos por pixel da página. */
+  density: number
+  /** Amostras por pixel nas bordas dos objetos. Nunca desliga: sem elas tudo fica serrilhado. */
   samples: number
   /** Lado dos mapas de sombra. */
   shadows: number
-  /** As sombras são refeitas a cada tantos quadros. */
-  shadowEvery: number
   /** Resolução dos reflexos na mesa; 0 usa só a luz ambiente. */
   reflections: number
   /** Resolução da oclusão nos cantos e dos feixes de luz; 0 desliga. */
@@ -21,17 +21,21 @@ export interface Quality {
   glow: boolean
   /** Largura da paisagem, em pixels. */
   view: number
+  /** Sombras, reflexo e paisagem mudam devagar, e são refeitos um a cada tantos quadros. Com chuva, a paisagem não espera tanto. */
+  every: number
 }
 
 /** Do mais bonito ao mais leve. */
 export const LEVELS: readonly Quality[] = [
-  { pixels: 1, samples: 4, shadows: 4096, shadowEvery: 1, reflections: 0.5, air: 1, lens: true, glow: true, view: 1920 },
-  { pixels: 1, samples: 4, shadows: 2048, shadowEvery: 1, reflections: 0.35, air: 0.5, lens: true, glow: true, view: 1400 },
-  { pixels: 0.9, samples: 4, shadows: 2048, shadowEvery: 2, reflections: 0, air: 0.5, lens: false, glow: true, view: 1100 },
-  { pixels: 0.8, samples: 2, shadows: 1024, shadowEvery: 2, reflections: 0, air: 0, lens: false, glow: true, view: 800 },
-  { pixels: 0.62, samples: 0, shadows: 1024, shadowEvery: 3, reflections: 0, air: 0, lens: false, glow: false, view: 560 },
+  { pixels: 1, density: 2, samples: 4, shadows: 4096, reflections: 0.5, air: 1, lens: true, glow: true, view: 1920, every: 1 },
+  { pixels: 1, density: 1.5, samples: 4, shadows: 2048, reflections: 0.25, air: 0.5, lens: true, glow: true, view: 1100, every: 2 },
+  { pixels: 1, density: 1.25, samples: 4, shadows: 1024, reflections: 0, air: 0.5, lens: false, glow: true, view: 900, every: 3 },
+  { pixels: 0.9, density: 1.25, samples: 4, shadows: 1024, reflections: 0, air: 0, lens: false, glow: true, view: 720, every: 3 },
+  { pixels: 0.75, density: 1, samples: 4, shadows: 1024, reflections: 0, air: 0, lens: false, glow: false, view: 560, every: 4 },
 ]
 
+/** Onde a automática começa, e o melhor a que ela volta. A máxima só vem se a pessoa pedir. */
+export const START = 1
 /** Nível da opção “Leve”. O último da lista fica para o automático, quando nem este basta. */
 export const LIGHT = LEVELS.length - 2
 
@@ -49,21 +53,21 @@ const PAUSE = 0.25
 const WORSE = 1.3
 
 /**
- * Escolhe o nível pelo ritmo da animação: parte do máximo, desce enquanto faltar fluidez e
+ * Escolhe o nível pelo ritmo da animação: parte de `START`, desce enquanto faltar fluidez e
  * sobe de volta, um nível por vez, quando sobra folga. O nível que pesar na volta só é
  * tentado de novo se a tela mudar de tamanho.
  */
 export class Governor {
-  level = 0
+  level = START
   private frames: number[] = []
   private elapsed = 0
   private paused = false
   private slow = 0
   private fluid = 0
-  /** Ritmo medido no máximo, para saber se descer adiantou. */
+  /** Ritmo medido em `START`, para saber se descer adiantou. */
   private atTop = Infinity
   /** Melhor nível que se sustenta: acima dele a cena já voltou a ficar lenta. */
-  private ceiling = 0
+  private ceiling = START
   private climbing = false
   /** O ritmo é o mesmo em qualquer nível: quem limita é a tela ou o sistema, não a imagem. */
   private capped = false
@@ -93,16 +97,17 @@ export class Governor {
 
   /**
    * A tela mudou de tamanho: o que pesava pode não pesar mais. O nível segue de onde está, e o
-   * ritmo do máximo também fica, por ser a única referência até voltar a ele.
+   * ritmo de `START` também fica, por ser a única referência até voltar a ele.
    */
   forget(): void {
     this.frames = []
-    this.elapsed = this.slow = this.fluid = this.ceiling = 0
+    this.elapsed = this.slow = this.fluid = 0
+    this.ceiling = START
     this.climbing = this.capped = false
   }
 
   private descend(typical: number): boolean {
-    if (this.level === 0) this.atTop = typical
+    if (this.level === START) this.atTop = typical
     this.capped = false
     if (this.climbing) {
       this.ceiling = this.level + 1
@@ -117,7 +122,7 @@ export class Governor {
     // Se nem o mais leve mudou o ritmo, abrir mão da imagem não serve para nada.
     if (typical < this.atTop * 0.9) return false
     this.capped = true
-    this.level = 0
+    this.level = START
     return true
   }
 

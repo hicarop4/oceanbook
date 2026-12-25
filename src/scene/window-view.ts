@@ -364,12 +364,21 @@ export class WindowView {
     this.flicker = [power, power * 0.2, power * 0.8]
   }
 
-  render(renderer: THREE.WebGLRenderer, eye: THREE.Vector3, time: number, dt: number, light: Daylight, weather: Weather): void {
+  compile(renderer: THREE.WebGLRenderer): void {
+    this.screen.compile(renderer, this.outside, this.target)
+  }
+
+  /** O relâmpago e as gotas no vidro correm a cada quadro, mesmo quando a paisagem não é redesenhada. */
+  update(dt: number, time: number, weather: Weather): void {
+    this.glass.material.uniforms.uTime.value = time
+    this.glass.material.uniforms.uRain.value = weather.rain
     if (this.flicker.length) {
       this.flash += (this.flicker[0] - this.flash) * Math.min(1, dt * 55)
       if (Math.abs(this.flash - this.flicker[0]) < 0.06) this.flicker.shift()
     } else this.flash *= Math.exp(-dt * 5)
+  }
 
+  render(renderer: THREE.WebGLRenderer, eye: THREE.Vector3, time: number, light: Daylight, weather: Weather): void {
     const u = this.outside.uniforms
     u.uTime.value = time
     u.uRain.value = weather.rain
@@ -388,8 +397,5 @@ export class WindowView {
     u.uSunDir.value.set(light.sunX, light.sunY, -1).normalize()
 
     this.screen.draw(renderer, this.outside, this.target)
-
-    this.glass.material.uniforms.uTime.value = time
-    this.glass.material.uniforms.uRain.value = weather.rain
   }
 }

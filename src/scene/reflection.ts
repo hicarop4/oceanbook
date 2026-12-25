@@ -50,7 +50,7 @@ export class Reflection {
           '#include <lights_fragment_maps>',
           /* glsl */ `#include <lights_fragment_maps>
           #if defined( USE_ENVMAP ) && defined( RE_IndirectSpecular )
-            radiance = mix(radiance, mirrored(normal - nonPerturbedNormal, material.roughness), uMirrorOn);
+            if (uMirrorOn > 0.0) radiance = mirrored(normal - nonPerturbedNormal, material.roughness);
           #endif`,
         )
     }

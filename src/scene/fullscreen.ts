@@ -20,6 +20,15 @@ export class FullScreen {
     this.scene.add(this.quad)
   }
 
+  /** Pede a compilação e volta na hora; `compiled` diz quando terminou. */
+  compile(renderer: THREE.WebGLRenderer, material: THREE.ShaderMaterial, target: THREE.WebGLRenderTarget | null): void {
+    const before = renderer.getRenderTarget()
+    this.quad.material = material
+    renderer.setRenderTarget(target)
+    renderer.compile(this.scene, this.camera)
+    renderer.setRenderTarget(before)
+  }
+
   /** `clear: false` soma ao que já está em `target`. */
   draw(renderer: THREE.WebGLRenderer, material: THREE.ShaderMaterial, target: THREE.WebGLRenderTarget | null, clear = true): void {
     const before = renderer.getRenderTarget()

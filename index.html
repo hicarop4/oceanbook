@@ -11,6 +11,12 @@
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
+    <section id="loading" class="first" aria-label="Carregando">
+      <div class="volume" aria-hidden="true"><i style="--i: 0"></i><i style="--i: 1"></i><i style="--i: 2"></i><i style="--i: 3"></i><i style="--i: 4"></i><i style="--i: 5"></i><i style="--i: 6"></i><i style="--i: 7"></i><i style="--i: 8"></i><i style="--i: 9"></i></div>
+      <p role="status">Preparando a cena</p>
+      <button class="quiet" type="button" hidden>Cancelar</button>
+    </section>
+
     <main id="stage"><canvas id="scene" tabindex="0" role="img" aria-label="Livro 3D sobre um suporte, diante de uma janela com vista para o mar"></canvas></main>
 
     <section id="welcome" aria-labelledby="welcome-title">
@@ -20,6 +26,7 @@
         <button class="primary" data-action="open">Abrir PDF</button>
         <button class="quiet" data-action="sample-novel">Folhear Dom Casmurro</button>
         <button class="quiet" data-action="sample-album">Ver um álbum na horizontal</button>
+        <button class="quiet" data-action="sleep">Só os sons, para dormir</button>
       </div>
       <p class="note">Você também pode soltar o arquivo aqui. Ele não sai do seu computador.</p>
     </section>
@@ -27,6 +34,12 @@
     <header id="top" class="chrome">
       <button class="tool" data-action="open" title="Abrir PDF (O)"><svg data-icon="open"></svg><span>Abrir PDF</span></button>
       <p id="doc"><strong id="doc-title"></strong><span id="doc-author"></span></p>
+      <div class="tools" role="group" aria-label="Sons, ambiente e tela">
+        <button class="tool" id="sounds-button" aria-expanded="false" aria-controls="sounds" title="Sons (S)"><svg data-icon="sound"></svg><span>Sons</span></button>
+        <button class="tool" id="room-button" aria-expanded="false" aria-controls="room" title="Ambiente (A)"><svg data-icon="lamp"></svg><span>Ambiente</span></button>
+        <button class="tool" data-action="sleep" title="Só os sons, para dormir (D)"><svg data-icon="sleep"></svg><span>Dormir</span></button>
+        <button class="tool" data-action="fullscreen" title="Tela cheia (F)"><svg data-icon="fullscreen"></svg><span>Tela cheia</span></button>
+      </div>
     </header>
 
     <nav id="pager" class="chrome" aria-label="Páginas">
@@ -40,15 +53,23 @@
       <button class="tool icon-only zoom" data-action="zoom-in" aria-label="Aproximar" title="Aproximar (+)"><svg data-icon="plus"></svg></button>
     </nav>
 
-    <div id="popup" class="chrome">
-      <aside id="sounds" class="panel" aria-label="Sons" hidden></aside>
-      <aside id="room" class="panel" aria-label="Ambiente" hidden></aside>
-      <div class="tools" role="group" aria-label="Sons, ambiente e tela">
-        <button class="tool" id="sounds-button" aria-expanded="false" aria-controls="sounds" title="Sons (S)"><svg data-icon="sound"></svg><span>Sons</span></button>
-        <button class="tool" id="room-button" aria-expanded="false" aria-controls="room" title="Ambiente (A)"><svg data-icon="lamp"></svg><span>Ambiente</span></button>
-        <button class="tool" data-action="fullscreen" title="Tela cheia (F)"><svg data-icon="fullscreen"></svg><span>Tela cheia</span></button>
+    <aside id="room" class="panel chrome" aria-label="Ambiente" hidden></aside>
+    <aside id="sounds" class="panel chrome" aria-label="Sons" hidden></aside>
+
+    <section id="sleep" aria-label="Só os sons, para dormir" hidden>
+      <div id="bedside">
+        <time id="clock"></time>
+        <p id="sleep-status" role="status"></p>
+        <h2>Parar os sons em</h2>
+        <div id="sleep-times"></div>
+        <div class="actions">
+          <button class="primary" id="sleep-play">Pausar</button>
+          <button class="quiet" data-action="fullscreen">Tela cheia</button>
+          <button class="quiet" data-action="sleep">Voltar ao livro</button>
+        </div>
+        <p class="note">A tela apaga sozinha e os sons continuam. Mexa o mouse ou toque nela para ver os controles de novo.</p>
       </div>
-    </div>
+    </section>
 
     <button id="wake" class="chrome" hidden><svg data-icon="sound"></svg><span>Tocar os sons da última visita</span></button>
     <div id="notice" role="status" aria-live="polite"></div>
@@ -65,7 +86,7 @@
 
     <input id="pdf-file" type="file" accept="application/pdf,.pdf" hidden />
     <input id="audio-file" type="file" accept="audio/*" multiple hidden />
-    <noscript>O leitor precisa de JavaScript para montar o livro.</noscript>
+    <noscript><style>#loading { display: none }</style>O leitor precisa de JavaScript para montar o livro.</noscript>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

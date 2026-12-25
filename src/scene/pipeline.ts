@@ -153,9 +153,13 @@ void main() {
   gl_FragColor = vec4(sum / 16.0, 1.0);
 }`
 
-/** Revelação: oclusão, feixes, foco, brilho, tons, vinheta e grão. */
+/**
+ * Revelação: oclusão, feixes, foco, brilho, tons, vinheta e grão. Passa adiante em `a` a marca
+ * de página que o papel deixou na cena.
+ */
 const DEVELOP = /* glsl */ `
 ${SPACE}
+#include <tonemapping_pars_fragment>
 uniform sampler2D uColor, uAir, uGlow;
 uniform vec2 uTexel, uAirSize, uFocus;
 uniform vec3 uSunColor;
@@ -197,7 +201,8 @@ vec2 air(float far) {
 
 void main() {
   float far = -viewAt(vUv).z;
-  vec3 color = textureLod(uColor, vUv, 0.0).rgb;
+  vec4 seen = textureLod(uColor, vUv, 0.0);
+  vec3 color = seen.rgb;
   if (uBlur > 0.0) color = lens(color, far);
   if (uAirOn > 0.0) {
     vec2 a = air(far);
@@ -211,14 +216,65 @@ void main() {
   if (uGlowOn > 0.0) color += texture2D(uGlow, vUv).rgb * uGlowOn;
   vec2 c = vUv - 0.5;
   color *= 1.0 - 0.3 * smoothstep(0.22, 0.95, dot(c, c) * 2.0);
-  gl_FragColor = vec4(color, 1.0);
-  #include <tonemapping_fragment>
-  #include <colorspace_fragment>
+  gl_FragColor = sRGBTransferOETF(vec4(NeutralToneMapping(color), seen.a));
   // Grão fino: disfarça as faixas dos tons escuros.
   vec3 q = fract(vec3(gl_FragCoord.xyx) * 0.1031 + fract(uTime * 7.3));
   q += dot(q, q.yzx + 33.33);
   float speck = fract((q.x + q.y) * q.z) - 0.5;
   gl_FragColor.rgb += speck * mix(0.014, 0.005, dot(gl_FragColor.rgb, vec3(0.333)));
+}`
+
+/**
+ * Acabamento: procura cada degrau que sobrou nas bordas, mede o comprimento dele e o dissolve
+ * na vizinhança (a ideia do FXAA). As páginas ficam de fora, para o texto não perder nitidez.
+ */
+const FINISH = /* glsl */ `
+precision highp float;
+varying vec2 vUv;
+uniform sampler2D uImage;
+uniform vec2 uTexel;
+const vec3 EYE = vec3(0.299, 0.587, 0.114);
+float tone(vec2 at) { return dot(textureLod(uImage, at, 0.0).rgb, EYE); }
+
+vec2 smoothed(float m, float n, float s, float e, float w, float range) {
+  vec2 t = uTexel;
+  float ne = tone(vUv + t), sw = tone(vUv - t), nw = tone(vUv + vec2(-t.x, t.y)), se = tone(vUv + vec2(t.x, -t.y));
+  float lying = abs(nw + sw - 2.0 * w) + 2.0 * abs(n + s - 2.0 * m) + abs(ne + se - 2.0 * e);
+  float standing = abs(sw + se - 2.0 * s) + 2.0 * abs(w + e - 2.0 * m) + abs(nw + ne - 2.0 * n);
+  bool level = lying >= standing;
+  float a = level ? n : e, b = level ? s : w;
+  bool ahead = abs(a - m) >= abs(b - m);
+  vec2 across = (level ? vec2(0.0, t.y) : vec2(t.x, 0.0)) * (ahead ? 1.0 : -1.0);
+  float mean = 0.5 * (m + (ahead ? a : b)), enough = 0.25 * max(abs(a - m), abs(b - m));
+
+  // Anda pela borda para os dois lados até ela acabar.
+  vec2 along = level ? vec2(t.x, 0.0) : vec2(0.0, t.y);
+  vec2 p = vUv + across * 0.5 + along, q = vUv + across * 0.5 - along;
+  float dp = tone(p) - mean, dq = tone(q) - mean, walked = 1.0, far = 1.0, back = 1.0;
+  for (int i = 0; i < 7; i++) {
+    bool more = abs(dp) < enough, less = abs(dq) < enough;
+    if (!more && !less) break;
+    walked = i < 4 ? 1.5 : 4.0;
+    if (more) { far += walked; p += along * walked; dp = tone(p) - mean; }
+    if (less) { back += walked; q -= along * walked; dq = tone(q) - mean; }
+  }
+  bool mine = ((far < back ? dp : dq) < 0.0) != (m < mean);
+  float shift = mine ? 0.5 - min(far, back) / (far + back) : 0.0;
+  // Ponto solto, sem borda comprida: mistura conforme destoa da vizinhança.
+  float around = (2.0 * (n + s + e + w) + ne + nw + se + sw) / 12.0;
+  float lone = smoothstep(0.0, 1.0, clamp(abs(around - m) / range, 0.0, 1.0));
+  return vUv + across * max(shift, lone * lone * 0.7);
+}
+
+void main() {
+  vec4 here = textureLod(uImage, vUv, 0.0);
+  float m = dot(here.rgb, EYE);
+  float n = tone(vUv + vec2(0.0, uTexel.y)), s = tone(vUv - vec2(0.0, uTexel.y));
+  float e = tone(vUv + vec2(uTexel.x, 0.0)), w = tone(vUv - vec2(uTexel.x, 0.0));
+  float top = max(m, max(max(n, s), max(e, w))), range = top - min(m, min(min(n, s), min(e, w)));
+  bool page = here.a < 0.02;
+  if (!page && range > max(0.03, top * 0.09)) here = textureLod(uImage, smoothed(m, n, s, e, w, range), 0.0);
+  gl_FragColor = vec4(here.rgb, 1.0);
 }`
 
 const HALOS = 6
@@ -227,6 +283,7 @@ const HALOS = 6
 export class Pipeline {
   private quality!: Quality
   private frame!: THREE.WebGLRenderTarget
+  private developed!: THREE.WebGLRenderTarget
   private air: [THREE.WebGLRenderTarget, THREE.WebGLRenderTarget] | null = null
   private halos: THREE.WebGLRenderTarget[] = []
   private readonly size = new THREE.Vector2(1, 1)
@@ -243,11 +300,12 @@ export class Pipeline {
       uColor: null, uDepth: null, uAir: null, uGlow: null, uToView: new THREE.Matrix4(), uTexel: new THREE.Vector2(), uAirSize: new THREE.Vector2(1, 1),
       uFocus: new THREE.Vector2(1, 10), uSunColor: new THREE.Color(), uAirOn: 0, uGlowOn: 0, uBlur: 0, uTime: 0,
     }),
+    finish: pass(FINISH, { uImage: null, uTexel: new THREE.Vector2() }),
   }
 
   constructor(private readonly renderer: THREE.WebGLRenderer) {}
 
-  /** `width` e `height` em pixels físicos. */
+  /** Tamanho em que a cena é desenhada; o acabamento a leva ao tamanho da tela. */
   resize(width: number, height: number, quality: Quality): void {
     this.dispose()
     this.quality = quality
@@ -257,6 +315,7 @@ export class Pipeline {
       samples: quality.samples,
       depthTexture: new THREE.DepthTexture(width, height, THREE.UnsignedIntType),
     })
+    this.developed = target(width, height, THREE.UnsignedByteType)
     if (quality.air) {
       const make = () => target(width * quality.air, height * quality.air)
       this.air = [make(), make()]
@@ -264,6 +323,15 @@ export class Pipeline {
     if (quality.glow) {
       this.halos = Array.from({ length: HALOS }, (_, i) => target(width / 2 ** (i + 1), height / 2 ** (i + 1)))
     }
+  }
+
+  /** Pede a compilação de tudo, já com o que a cena precisa. Exige `resize` antes. */
+  compile(scene: THREE.Scene, camera: THREE.Camera): void {
+    const { renderer, screen, passes } = this
+    renderer.setRenderTarget(this.frame)
+    renderer.compile(scene, camera)
+    renderer.setRenderTarget(null)
+    for (const material of Object.values(passes)) screen.compile(renderer, material, material === passes.finish ? null : this.developed)
   }
 
   render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, time: number, { light, color }: Shafts, lens: Lens): void {
@@ -309,7 +377,10 @@ export class Pipeline {
     develop.uGlow.value = this.halos[0]?.texture ?? null
     develop.uBlur.value = this.quality.lens ? size.y * 0.0026 : 0
     develop.uTime.value = time
-    this.draw(passes.develop, null)
+    this.draw(passes.develop, this.developed)
+    passes.finish.uniforms.uImage.value = this.developed.texture
+    passes.finish.uniforms.uTexel.value.set(1 / size.x, 1 / size.y)
+    this.draw(passes.finish, null)
   }
 
   /** Halo em várias larguras: encolhe a imagem passo a passo e a soma de volta, cada vez mais suave. */
@@ -337,6 +408,7 @@ export class Pipeline {
   private dispose(): void {
     this.frame?.depthTexture?.dispose()
     this.frame?.dispose()
+    this.developed?.dispose()
     for (const old of [...(this.air ?? []), ...this.halos]) old.dispose()
     this.air = null
     this.halos = []
@@ -348,6 +420,6 @@ function pass(fragmentShader: string, values: Record<string, unknown>, blending:
   return new THREE.ShaderMaterial({ vertexShader: COVER, fragmentShader, uniforms, blending, depthTest: false, depthWrite: false })
 }
 
-function target(width: number, height: number): THREE.WebGLRenderTarget {
-  return new THREE.WebGLRenderTarget(Math.max(1, Math.round(width)), Math.max(1, Math.round(height)), { type: THREE.HalfFloatType, depthBuffer: false })
+function target(width: number, height: number, type: THREE.TextureDataType = THREE.HalfFloatType): THREE.WebGLRenderTarget {
+  return new THREE.WebGLRenderTarget(Math.max(1, Math.round(width)), Math.max(1, Math.round(height)), { type, depthBuffer: false })
 }

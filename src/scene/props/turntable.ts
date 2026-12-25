@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { SERIF } from '../../fonts'
 import { seeded } from '../../random'
+import { fuse } from '../fuse'
 import { box, lathe, rod } from '../shapes'
 import type { Surfaces } from '../surfaces'
 import { brassMaterial, painted } from './common'
@@ -63,6 +64,9 @@ export class Turntable {
       knob.position.set(x, 0.125, 0.549)
       this.group.add(knob)
     }
+    fuse(this.record)
+    fuse(this.arm)
+    fuse(this.group, this.record, this.arm)
     this.group.position.set(2.75, 0, -0.55)
     this.group.rotation.y = -0.22
   }

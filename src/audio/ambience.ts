@@ -8,7 +8,7 @@ const random = Math.random
 
 /** Duas gravações do mesmo ambiente: o ajuste passa da calma para a intensa. */
 function scene(calm: string, intense: string, blend = 2): VoiceMaker {
-  return (ctx, out, character) => {
+  return (ctx, out, character, cues) => {
     const layers = [
       { name: calm, level: gain(ctx, 0), amount: (c: number) => Math.cos((c * Math.PI) / 2) },
       { name: intense, level: gain(ctx, 0), amount: (c: number) => Math.sin((c * Math.PI) / 2) },
@@ -31,7 +31,7 @@ function scene(calm: string, intense: string, blend = 2): VoiceMaker {
         sources.push(source)
         source.connect(level)
         tune(current)
-      })
+      }, cues.onMissing)
     }
     return {
       tune,
@@ -61,7 +61,7 @@ export const storm: VoiceMaker = (ctx, out, character, cues) => {
   let next = ctx.currentTime + 1
   let last = ''
   let stopped = false
-  for (const name of [...NEAR, ...FAR]) void decode(name).then((buffer) => claps.set(name, buffer))
+  for (const name of [...NEAR, ...FAR]) void decode(name).then((buffer) => claps.set(name, buffer), cues.onMissing)
 
   const pause = () => mix(34, 7, frequency) * between(random, 0.6, 1.5)
 

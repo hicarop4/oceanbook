@@ -38,6 +38,11 @@ export class Reader {
     return this.book
   }
 
+  /** Espera o livro aberto agora estar desenhado. */
+  async painted(): Promise<void> {
+    await this.book?.painted()
+  }
+
   get closed(): boolean {
     return isClosed(this.position)
   }

@@ -9,22 +9,22 @@ sons que você liga.
 Abra <https://hicarop4.github.io/livro-na-janela/>. O PDF é lido no próprio navegador e não sai
 do computador.
 
-Para usar sem internet, rode `npm run build` e abra `dist/index.html` com dois cliques: é um
-arquivo só, sem servidor.
+Para usar sem internet, rode `npm run build:arquivo` e abra `dist-arquivo/index.html` com dois
+cliques: é um arquivo só, sem servidor.
 
 | Para | Mouse e toque | Teclado |
 | --- | --- | --- |
 | Virar a página | Clique na folha ou puxe a borda | Setas, espaço, Page Up/Down |
 | Aproximar | Roda do mouse ou pinça; arraste para mover | `+`, `-`, `0` volta ao normal |
 | Ir para uma página | Barra ou número da página | `Home`, `End` |
-| Painéis | Leve o mouse à direita da tela e escolha Sons ou Ambiente | `S`, `A`, `Esc` fecha |
+| Painéis | Botões Sons e Ambiente, no topo | `S`, `A`, `Esc` fecha |
+| Só os sons, para dormir | Botão Dormir, no topo | `D`; lá dentro, espaço pausa e `Esc` volta |
 | Silenciar tudo | Botão no painel de sons | `M` |
-| Tela cheia | Mouse à direita da tela | `F` |
+| Tela cheia | Botão no topo | `F` |
 | Abrir PDF | Botão no topo, ou solte o arquivo na janela | `O` |
 
-Com o mouse parado por 3 segundos, a interface some. Ao mexer, voltam as barras de baixo e do topo;
-sons, ambiente e tela cheia só aparecem com o mouse na direita. Em telas de toque, tudo volta com um
-toque.
+Com o mouse parado por 3 segundos, a interface some, e volta inteira quando ele se mexe. Em telas
+de toque, volta com um toque.
 
 **Formatos.** PDFs em pé e quadrados abrem com a lombada na lateral. PDFs na horizontal abrem
 com a lombada no topo e viram para cima, como um calendário. Documentos com tamanhos
@@ -37,9 +37,15 @@ reais e têm ainda um ajuste só deles (garoa a temporal, mar calmo a ressaca). 
 tocadas na hora pelo próprio leitor, sem arquivos. Dá para somar seus arquivos de áudio, cada um
 com o seu volume.
 
-**Imagem.** Começa sempre na qualidade máxima. Se o aparelho não mantiver o movimento fluido, o
-leitor reduz sombras, reflexos e resolução aos poucos, e tenta subir de novo quando sobra folga. No
-painel Ambiente dá para fixar em Máxima ou Leve.
+**Dormir.** Uma tela escura com relógio, o mixer e um prazo para os sons pararem: 15 ou 30 minutos,
+1 ou 2 horas, ou nunca. Nos últimos três minutos o volume baixa aos poucos. Sem ninguém mexendo, a
+tela fica toda preta. A cena 3D não é desenhada enquanto isso. No celular a tela permanece ligada,
+só que preta, porque muitos navegadores calam o som quando o aparelho bloqueia.
+
+**Imagem.** Começa em uma qualidade leve, com as bordas suavizadas. Se o aparelho não mantiver o
+movimento fluido, o leitor reduz sombras, reflexos e resolução aos poucos, e tenta subir de novo
+quando sobra folga. Desenha no ritmo de 60 quadros por segundo enquanto algo se move e de 30 quando a
+cena só respira. No painel Ambiente dá para fixar em Máxima ou Leve.
 
 O navegador guarda, só nele, a última página de cada documento, o mixer e as preferências.
 
@@ -50,7 +56,8 @@ npm install
 npm run dev        # servidor local
 npm test           # testes
 npm run typecheck
-npm run build      # gera dist/index.html
+npm run build      # gera o site em dist/; sons e leitor de PDF são baixados só quando usados
+npm run build:arquivo  # gera dist-arquivo/index.html, tudo em um arquivo
 ```
 
 `python scripts/make_samples.py` recria os PDFs de teste em `tests/pdfs` (precisa de
@@ -62,8 +69,8 @@ gravações (precisa de `ffmpeg`, `numpy` e `scipy`).
 | `src/document` | Formato e paginação do livro, leitura do PDF, exemplos |
 | `src/book` | Folha, curva, capa, miolo e o movimento das páginas |
 | `src/scene` | Câmera, luz, materiais, quarto, vista da janela, clima e níveis de qualidade |
-| `src/audio` | Mixer, motor de áudio, sons e músicas |
-| `src/ui` | Painéis, popup, gestos e ícones |
+| `src/audio` | Mixer, motor de áudio, sons, músicas e temporizador |
+| `src/ui` | Painéis, telas de carregamento e de dormir, gestos e ícones |
 
 ## Créditos
 

@@ -73,6 +73,8 @@ export class Book {
   private time = 0
   /** Quando a próxima folha pode sair sem alcançar a capa nem a folha anterior. */
   private clearAt = 0
+  /** Estado em que o miolo foi moldado por último: parado, ele não muda. */
+  private molded = { open: NaN, left: NaN }
 
   constructor(
     renderer: THREE.WebGLRenderer,
@@ -104,6 +106,17 @@ export class Book {
   /** Cor do papel escolhida pelo leitor. */
   set tint(color: THREE.Color) {
     this.paper.tint.value.copy(color)
+  }
+
+  /** Espera a capa e as páginas abertas estarem desenhadas. */
+  async painted(): Promise<void> {
+    await this.cover.painted
+    await this.textures.settled()
+  }
+
+  /** Há folha ou capa a caminho. */
+  get moving(): boolean {
+    return this.flights.length > 0 || !this.open.resting
   }
 
   /** Tamanho total com a capa aberta, no plano do suporte. */
@@ -223,8 +236,11 @@ export class Book {
     }
 
     this.cover.pose(open)
-    this.rightBlock.shape(leafProfile(shape, { progress: 0, bend: 0 }, 40), right)
-    this.leftBlock.shape(leafProfile(shape, { progress: 1, bend: 0 }, 40), left)
+    if (open !== this.molded.open || left !== this.molded.left) {
+      this.rightBlock.shape(leafProfile(shape, { progress: 0, bend: 0 }, 40), right)
+      this.leftBlock.shape(leafProfile(shape, { progress: 1, bend: 0 }, 40), left)
+      this.molded = { open, left }
+    }
 
     const breeze = wind * (0.55 + 0.45 * Math.sin(this.time * 1.7)) * open
     const ripple = (Math.sin(this.time * 7.3) * 0.5 + Math.sin(this.time * 11.9) * 0.3) * breeze

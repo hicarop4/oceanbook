@@ -1,7 +1,5 @@
-import { fromBase64 } from '../bytes'
-
 /** Gravações reais preparadas por `scripts/make_recordings.py`. */
-const FILES = import.meta.glob<string>('./recordings/*.mp3', { query: '?base64', import: 'default', eager: true })
+const FILES = import.meta.glob<string>('./recordings/*.mp3', { query: '?url', import: 'default', eager: true })
 
 /** Quem gravou os sons, para mostrar ao lado do mixer. */
 export const RECORDING_CREDITS =
@@ -11,11 +9,13 @@ const RATE = 32000
 /** O MP3 pode trazer um respiro de silêncio nas pontas. */
 const PADDING = 0.08
 
-/** Decodifica na hora de tocar: aberta, uma gravação ocupa vinte vezes o tamanho do arquivo. */
-export function decode(name: string): Promise<AudioBuffer> {
-  const text = FILES[`./recordings/${name}.mp3`]
-  if (text === undefined) throw new Error(`Gravação inexistente: ${name}`)
-  return new OfflineAudioContext(2, 1, RATE).decodeAudioData(fromBase64(text).buffer)
+/** Baixa e decodifica só na hora de tocar: aberta, uma gravação ocupa vinte vezes o tamanho do arquivo. */
+export async function decode(name: string): Promise<AudioBuffer> {
+  const url = FILES[`./recordings/${name}.mp3`]
+  if (url === undefined) throw new Error(`Gravação inexistente: ${name}`)
+  const response = await fetch(url)
+  if (!response.ok) throw new Error(`Gravação ${name}: ${response.status}`)
+  return new OfflineAudioContext(2, 1, RATE).decodeAudioData(await response.arrayBuffer())
 }
 
 /** Funde o fim com o começo, para o trecho se repetir sem emenda. */

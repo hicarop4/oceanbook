@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { seeded } from '../../random'
+import { fuse } from '../fuse'
 import { lathe } from '../shapes'
 import { repeatUv, type Surfaces } from '../surfaces'
 import { painted } from './common'
@@ -29,6 +30,7 @@ export class Mug {
     const plume = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.75, 6, 18), this.steam)
     plume.position.y = 0.6
     this.group.add(cup, handle, coffee, plume)
+    fuse(this.group)
     this.group.position.set(-1.98, 0, 0.42)
   }
 

@@ -49,7 +49,9 @@ export function paperMaterial({ blank, fiber, tint }: Paper, side: THREE.Side, l
         /* glsl */ `
         float seam = 1.0 - 0.42 * exp(-vSpine * 34.0) - 0.16 * exp(-vSpine * 9.0);
         outgoingLight *= seam;
-        #include <opaque_fragment>`,
+        #include <opaque_fragment>
+        // Marca de página: o acabamento da imagem não mexe nas letras.
+        gl_FragColor.a = 0.0;`,
       )
     shader.fragmentShader = transmit(shader.fragmentShader, 'uGlow', 'vec3(1.0, 0.93, 0.8)')
   }

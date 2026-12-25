@@ -2,9 +2,8 @@ import { getDocument, GlobalWorkerOptions, PasswordResponses, PDFWorker, type PD
 // Embutidos como workers clássicos: páginas abertas do disco recusam workers em módulo.
 import Renderer from 'pdfjs-dist/build/pdf.renderer.min.mjs?worker&inline'
 import Parser from 'pdfjs-dist/build/pdf.worker.min.mjs?worker&inline'
-import { fromBase64 } from '../bytes'
 import type { Rect, Size } from './layout'
-import type { BookSource } from './source'
+import { OpenError, type BookSource } from './source'
 
 /**
  * O que o pdf.js busca sob demanda: decodificadores de JPEG 2000 e JBIG2 (livros
@@ -13,23 +12,17 @@ import type { BookSource } from './source'
  */
 const RESOURCES = import.meta.glob<string>(
   ['/node_modules/pdfjs-dist/wasm/{openjpeg,jbig2}.wasm', '/node_modules/pdfjs-dist/standard_fonts/*.{pfb,ttf}', '/node_modules/pdfjs-dist/cmaps/*.bcmap'],
-  { query: '?base64', import: 'default', eager: true },
+  { query: '?url', import: 'default', eager: true },
 )
-const byName = new Map(Object.entries(RESOURCES).map(([path, text]) => [path.slice(path.lastIndexOf('/') + 1), text]))
+const byName = new Map(Object.entries(RESOURCES).map(([path, url]) => [path.slice(path.lastIndexOf('/') + 1), url]))
 
-class EmbeddedData {
+class Resources {
   async fetch({ filename }: { kind: string; filename: string }): Promise<Uint8Array> {
-    const embedded = byName.get(filename)
-    if (embedded === undefined) throw new Error(`Recurso não incluído: ${filename}`)
-    return fromBase64(embedded)
-  }
-}
-
-export type OpenFailure = 'cancelled' | 'invalid'
-
-export class OpenError extends Error {
-  constructor(readonly reason: OpenFailure) {
-    super(reason)
+    const url = byName.get(filename)
+    if (url === undefined) throw new Error(`Recurso não incluído: ${filename}`)
+    const response = await fetch(url)
+    if (!response.ok) throw new Error(`Recurso ${filename}: ${response.status}`)
+    return new Uint8Array(await response.arrayBuffer())
   }
 }
 
@@ -51,11 +44,11 @@ export async function openPdf(file: File, options: OpenOptions): Promise<BookSou
   const task = getDocument({
     worker,
     data,
-    BinaryDataFactory: EmbeddedData,
-    // Os endereços só ligam cada recurso; quem responde é o EmbeddedData.
-    wasmUrl: 'embutido/',
-    standardFontDataUrl: 'embutido/',
-    cMapUrl: 'embutido/',
+    BinaryDataFactory: Resources,
+    // Os endereços só ligam cada recurso; quem responde é `Resources`.
+    wasmUrl: 'recursos/',
+    standardFontDataUrl: 'recursos/',
+    cMapUrl: 'recursos/',
     useWorkerFetch: false,
   } as Parameters<typeof getDocument>[0])
 

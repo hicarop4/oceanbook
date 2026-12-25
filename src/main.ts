@@ -1,8 +1,7 @@
 import { PAGE_TURN, SOUNDS } from './audio/catalog'
 import { AudioEngine } from './audio/engine'
 import { Mixer } from './audio/mixer'
-import { openPdf, OpenError } from './document/pdf-source'
-import type { BookSource } from './document/source'
+import { OpenError, type BookSource } from './document/source'
 import { albumSample } from './document/samples/album'
 import { novelSample } from './document/samples/novel'
 import { Reader } from './reader'
@@ -14,11 +13,14 @@ import { isTouch } from './touch'
 import { $, paint } from './ui/dom'
 import { bindGestures } from './ui/gestures'
 import { hydrateIcons, setIcon } from './ui/icons'
+import { LoadingScreen } from './ui/loading'
 import { Presence } from './ui/presence'
 import { RoomPanel } from './ui/room-panel'
+import { SleepScreen } from './ui/sleep-screen'
 import { SoundPanel } from './ui/sound-panel'
 
 const NARROW = '(max-width: 700px)'
+const NO_SCENE = 'Este navegador não conseguiu montar a cena 3D. Ligue a aceleração gráfica nas configurações dele ou tente em outro.'
 
 const settings = loadSettings()
 const canvas = $<HTMLCanvasElement>('#scene')
@@ -33,6 +35,7 @@ const panels = [
 ]
 
 hydrateIcons()
+const loading = new LoadingScreen($('#loading'))
 
 /* Som */
 const mixer = new Mixer([...SOUNDS, PAGE_TURN], load('mixer'))
@@ -40,17 +43,18 @@ const audio = new AudioEngine(mixer, SOUNDS, {
   onStrike(power, inSeconds) {
     setTimeout(() => mixer.channel('trovoada').on && stage.strike(power), Math.max(0, inSeconds) * 1000)
   },
+  onMissing: () => notify('Um dos sons não pôde ser baixado. Confira a internet, desligue-o e ligue de novo.', { error: true }),
 })
 
 /* Cena e leitura */
-const stage = new Stage(canvas)
+const stage = buildStage()
 const reader = new Reader(stage, {
   onChange: showPosition,
   onTurn: (effort) => audio.turnPage(effort),
   onCover: (opening) => audio.moveCover(opening),
 })
 bindGestures(canvas, stage, reader)
-const presence = new Presence($('#popup'), () => togglePanel(-1))
+const presence = new Presence()
 
 const roomPanel = new RoomPanel($('#room'), settings, { onChange: change, onRotate: () => reader.rotate() })
 const soundPanel = new SoundPanel($('#sounds'), mixer, {
@@ -65,6 +69,10 @@ const soundPanel = new SoundPanel($('#sounds'), mixer, {
   },
 })
 
+const sleep = new SleepScreen($('#sleep'), $('#sounds'), mixer, audio, {
+  onCover: (covered) => (stage.running = !covered),
+})
+
 mixer.subscribe(() => {
   showWeather()
   save('mixer', mixer.snapshot())
@@ -74,13 +82,29 @@ reader.setView(settings.view)
 reader.setBinding(settings.binding)
 applySettings()
 showWeather()
-void start()
+const ready = start()
+ready.catch((error) => {
+  console.warn('A cena não ficou pronta', error)
+  loading.fail(NO_SCENE)
+})
+
+function buildStage(): Stage {
+  try {
+    return new Stage(canvas)
+  } catch (error) {
+    loading.fail(NO_SCENE)
+    throw error
+  }
+}
 
 async function start(): Promise<void> {
+  loading.show('Preparando a cena')
   layout()
-  const cover = await novelSample()
-  if (!requests) reader.open(cover, null)
+  reader.open(await novelSample(), null)
+  await reader.painted()
+  await stage.prepare((done) => loading.progress(done))
   wake.hidden = !mixer.ids().some((id) => id !== PAGE_TURN.id && mixer.channel(id).on)
+  loading.hide()
 }
 
 /* Documentos */
@@ -89,26 +113,49 @@ let requests = 0
 async function request(load: (current: () => boolean) => Promise<BookSource>): Promise<void> {
   const mine = ++requests
   const source = await load(() => mine === requests)
-  if (mine === requests) show(source)
-  else source.close()
+  if (mine !== requests) return source.close()
+  loading.commit()
+  show(source)
+  await reader.painted()
 }
 
 async function openFile(file: File): Promise<void> {
+  await ready
+  sleep.leave()
+  notify('')
+  // A senha pedida por outro documento não interessa mais.
+  $<HTMLDialogElement>('#password').close('cancel')
   let current = () => true
-  const tell: typeof notify = (...message) => current() && notify(...message)
   try {
-    await request((isCurrent) => {
+    await request(async (isCurrent) => {
       current = isCurrent
-      tell(`Abrindo ${file.name}…`, { sticky: true })
+      loading.show(`Encadernando ${file.name}`, () => {
+        requests++
+        loading.hide()
+      })
+      const { openPdf } = await import('./document/pdf-source').catch((cause) => {
+        console.warn('O leitor de PDF não carregou', cause)
+        throw new OpenError('offline')
+      })
       return openPdf(file, {
         askPassword: (wrong) => (current() ? askPassword(wrong) : Promise.resolve(null)),
-        onProgress: (done) => tell(`Encadernando ${file.name}: ${Math.round(done * 100)}%`, { sticky: true }),
+        onProgress: (done) => current() && loading.progress(done * 0.9),
       })
     })
-    tell('')
+    if (!current()) return
+    loading.progress(1)
+    loading.hide()
+    // Só agora o livro aceita o foco, e a interface aparece para quem esperou.
+    canvas.focus({ preventScroll: true })
+    presence.wake()
   } catch (error) {
-    if (error instanceof OpenError && error.reason === 'cancelled') return tell('')
-    tell(`Não foi possível abrir ${file.name}. O arquivo pode estar corrompido ou não ser um PDF.`, { error: true })
+    if (!current()) return
+    loading.hide()
+    const known = error instanceof OpenError
+    if (!known) console.warn('O PDF não abriu', error)
+    const reason = known ? error.reason : 'invalid'
+    if (reason === 'offline') notify('O leitor de PDF não pôde ser baixado. Confira a internet e tente de novo.', { error: true })
+    if (reason === 'invalid') notify(`Não foi possível abrir ${file.name}. O arquivo pode estar corrompido ou não ser um PDF.`, { error: true })
   }
 }
 
@@ -117,19 +164,12 @@ function show(source: BookSource): void {
   const { page, rotation } = recall(source.id)
   reader.open(source, page, rotation)
   layout()
-  presence.showBars()
+  presence.wake()
   canvas.focus({ preventScroll: true })
 }
 
 async function askPassword(wrong: boolean): Promise<string | null> {
-  notify('')
   const dialog = $<HTMLDialogElement>('#password')
-  // Um pedido novo encerra a pergunta que ficou aberta por outro documento.
-  if (dialog.open) {
-    const closed = new Promise((resolve) => dialog.addEventListener('close', resolve, { once: true }))
-    dialog.close('cancel')
-    await closed
-  }
   const input = $<HTMLInputElement>('#password-input')
   $('#password-hint').textContent = wrong ? 'Essa senha não abriu o arquivo. Confira e tente de novo.' : 'Digite a senha para abrir. Ela é usada só aqui, neste navegador.'
   input.value = ''
@@ -152,6 +192,17 @@ const actions: Record<string, () => unknown> = {
   previous: () => reader.previous(),
   next: () => reader.next(),
   view: () => change({ view: reader.otherView }),
+  sleep: () => {
+    togglePanel(-1)
+    if (!sleep.open) {
+      // Primeiro a interface acorda, porque o que está escondido não recebe foco.
+      presence.wake()
+      return sleep.enter()
+    }
+    sleep.leave()
+    presence.wake()
+    if (document.activeElement === document.body) canvas.focus({ preventScroll: true })
+  },
   'zoom-in': () => stage.rig.zoomBy(1.3),
   'zoom-out': () => stage.rig.zoomBy(1 / 1.3),
   fullscreen: async () => {
@@ -167,6 +218,8 @@ for (const button of document.querySelectorAll<HTMLButtonElement>('[data-action]
   button.addEventListener('click', () => actions[button.dataset.action!]())
 }
 panels.forEach(({ button }, i) => button.addEventListener('click', () => togglePanel(i)))
+// Voltar ao livro dispensa o painel que flutua sobre ele. No toque os dois ficam lado a lado.
+canvas.addEventListener('pointerdown', () => isTouch() || togglePanel(-1))
 
 const KEYS: Record<string, () => unknown> = {
   ArrowRight: actions.next,
@@ -186,16 +239,23 @@ const KEYS: Record<string, () => unknown> = {
   f: actions.fullscreen,
   s: () => togglePanel(0),
   a: () => togglePanel(1),
+  d: actions.sleep,
   m: () => mixer.setSilenced(!mixer.silenced),
   Escape: () => togglePanel(-1),
 }
+/** Na tela de dormir não há livro para folhear. */
+const NIGHT_KEYS: typeof KEYS = { ' ': () => sleep.toggle(), m: () => sleep.toggle(), d: actions.sleep, f: actions.fullscreen, Escape: actions.sleep }
 addEventListener('keydown', (event) => {
   if (event.ctrlKey || event.metaKey || event.altKey || $<HTMLDialogElement>('#password').open) return
   const target = event.target as HTMLElement
   const typing = target.matches('input')
   if (typing && event.key !== 'Escape') return
   if (target.matches('button') && (event.key === ' ' || event.key === 'Enter')) return
-  const run = KEYS[event.key.length === 1 ? event.key.toLowerCase() : event.key]
+  if (loading.shown) {
+    if (event.key === 'Escape') loading.abort()
+    return
+  }
+  const run = (sleep.open ? NIGHT_KEYS : KEYS)[event.key.length === 1 ? event.key.toLowerCase() : event.key]
   if (!run) return
   event.preventDefault()
   run()
@@ -292,8 +352,8 @@ function showPosition(): void {
 function togglePanel(index: number): void {
   // Na abertura a janela da frente ocupa o lugar deles.
   if (index >= 0 && !document.body.classList.contains('reading')) return
-  const seen = presence.popupShown
-  if (index >= 0) presence.showAll()
+  const seen = presence.shown
+  if (index >= 0) presence.wake()
   panels.forEach(({ panel, button }, i) => {
     const open = i === index && (panel.hidden || !seen)
     panel.hidden = !open
@@ -313,7 +373,7 @@ function layout(): void {
   } else {
     // O livro para acima da barra de páginas, que cobriria as últimas linhas.
     inset.bottom = $('#pager').offsetHeight
-    // Com o mouse o painel é um popup passageiro, e o livro fica onde está.
+    // Com o mouse o painel é passageiro e flutua sobre a cena, e o livro fica onde está.
     if (open && isTouch()) {
       if (narrow) inset.bottom = open.offsetHeight
       else inset.right = open.offsetWidth + 20
@@ -370,13 +430,13 @@ for (const type of ['pointerup', 'keydown']) addEventListener(type, () => audio.
 mixer.subscribe(() => audio.running || unlock())
 
 let noticeTimer = 0
-function notify(text: string, { error = false, sticky = false } = {}): void {
+function notify(text: string, { error = false } = {}): void {
   const notice = $('#notice')
   clearTimeout(noticeTimer)
   notice.classList.toggle('show', text !== '')
   notice.classList.toggle('error', error)
   if (text) notice.textContent = text
-  if (text && !sticky) noticeTimer = window.setTimeout(() => notice.classList.remove('show'), 6000)
+  if (text) noticeTimer = window.setTimeout(() => notice.classList.remove('show'), 6000)
 }
 
 if (import.meta.env.DEV) {

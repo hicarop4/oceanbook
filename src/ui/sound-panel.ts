@@ -5,13 +5,24 @@ import type { Hour } from '../scene/daylight'
 import { el, setSlider, slider } from './dom'
 import { icon } from './icons'
 
+interface Mood {
+  name: string
+  hour: Hour
+  levels: Record<string, number>
+}
+
+/** O clima que embala a tela de dormir quando nada estava tocando. */
+export const LULLABY: Mood = { name: 'Chuva à noite', hour: 'noite', levels: { chuva: 0.55, vento: 0.2 } }
+
 /** Combinações prontas de sons e hora do dia. */
-const MOODS: { name: string; hour: Hour; levels: Record<string, number> }[] = [
+const MOODS: Mood[] = [
   { name: 'Tempestade', hour: 'noite', levels: { chuva: 0.7, trovoada: 0.65, vento: 0.35, lareira: 0.4 } },
   { name: 'Manhã na praia', hour: 'manha', levels: { ondas: 0.65, passaros: 0.45, vento: 0.2 } },
   { name: 'Lo-fi com chuva', hour: 'tarde', levels: { 'lofi-tarde': 0.6, chuva: 0.4 } },
   { name: 'Madrugada', hour: 'noite', levels: { 'lofi-madrugada': 0.55, grilos: 0.4, lareira: 0.35 } },
   { name: 'Bossa no fim do dia', hour: 'tarde', levels: { bossa: 0.6, ondas: 0.4 } },
+  LULLABY,
+  { name: 'Mar à noite', hour: 'noite', levels: { ondas: 0.55, grilos: 0.25 } },
 ]
 
 export interface SoundPanelEvents {

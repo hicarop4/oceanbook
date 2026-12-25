@@ -11,7 +11,7 @@ export class Curtain {
   private readonly rest: Float32Array
 
   constructor(private readonly side: -1 | 1, surfaces: Surfaces) {
-    const geometry = new THREE.PlaneGeometry(WIDTH, HEIGHT, 150, 26)
+    const geometry = new THREE.PlaneGeometry(WIDTH, HEIGHT, 120, 16)
     this.rest = (geometry.attributes.position.array as Float32Array).slice()
     const cloth = new Float32Array((this.rest.length / 3) * 2)
     // O pano real é bem mais largo que o vão que ele cobre: o resto está nas pregas.

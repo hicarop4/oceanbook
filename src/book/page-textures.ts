@@ -10,7 +10,7 @@ interface Entry {
 
 /** Alturas de textura, em pixels. Degraus evitam redesenhar a cada pequeno ajuste de zoom. */
 const HEIGHTS = [900, 1250, 1700, 2300, 3100, 4096]
-const MAX_ENTRIES = 14
+const MAX_ENTRIES = 10
 
 /** Desenha páginas sob demanda e guarda as mais recentes na memória de vídeo. */
 export class PageTextures {
@@ -22,6 +22,8 @@ export class PageTextures {
   private height = HEIGHTS[1]
   private clock = 0
   private closed = false
+  /** Quem espera a próxima página ficar pronta. */
+  private waiting: (() => void)[] = []
 
   constructor(
     private readonly renderer: THREE.WebGLRenderer,
@@ -46,6 +48,14 @@ export class PageTextures {
     void this.work()
   }
 
+  /** Espera as páginas mais urgentes, que são as abertas, terem imagem ou não terem conserto. */
+  async settled(): Promise<void> {
+    const missing = (page: number) => !this.entries.has(page) && !this.failed.has(page)
+    while (!this.closed && this.wanted.slice(0, 2).some(missing)) {
+      await new Promise<void>((resolve) => this.waiting.push(resolve))
+    }
+  }
+
   /** Ajusta a nitidez à altura que a página ocupa na tela, em pixels físicos. */
   setScreenHeight(pixels: number): void {
     const limit = Math.min(4096, this.renderer.capabilities.maxTextureSize)
@@ -58,6 +68,7 @@ export class PageTextures {
   dispose(): void {
     this.closed = true
     this.job?.abort.abort()
+    this.wakeWaiting()
     for (const { texture } of this.entries.values()) texture.dispose()
     this.entries.clear()
     this.blank.dispose()
@@ -78,8 +89,13 @@ export class PageTextures {
       this.failed.add(page)
     } finally {
       this.job = null
+      this.wakeWaiting()
     }
     void this.work()
+  }
+
+  private wakeWaiting(): void {
+    for (const resolve of this.waiting.splice(0)) resolve()
   }
 
   /** Só as páginas abertas usam a nitidez máxima; as vizinhas ficam prontas em tamanho menor. */

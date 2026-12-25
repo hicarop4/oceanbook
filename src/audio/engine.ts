@@ -27,6 +27,8 @@ export class AudioEngine {
   private readonly tracks = new Map<string, OwnTrack>()
   private paper: GainNode | null = null
   private sheets: PaperSounds | null = null
+  private faded = 1
+  private resting = 0
 
   constructor(
     private readonly mixer: Mixer,
@@ -61,6 +63,13 @@ export class AudioEngine {
     if (this.ctx.state === 'suspended') await this.ctx.resume()
     this.syncAll()
     for (const { voice } of this.strips.values()) voice.wake?.()
+  }
+
+  /** Parte do volume geral que resta, 0..1, para os sons irem embora aos poucos. */
+  set fade(level: number) {
+    if (level === this.faded) return
+    this.faded = level
+    this.syncMaster()
   }
 
   turnPage(effort: number): void {
@@ -99,8 +108,17 @@ export class AudioEngine {
 
   private syncAll(): void {
     if (!this.ctx) return
-    this.master!.gain.setTargetAtTime(this.mixer.masterGain(), this.ctx.currentTime, FADE)
+    this.syncMaster()
     for (const id of new Set([...this.mixer.ids(), ...this.strips.keys()])) this.sync(id)
+  }
+
+  private syncMaster(): void {
+    const { ctx, mixer } = this
+    if (!ctx) return
+    this.master!.gain.setTargetAtTime(mixer.masterGain() * this.faded, ctx.currentTime, FADE)
+    // Tudo calado: para de calcular sons que ninguém ouve. `unlock` retoma de onde parou.
+    clearTimeout(this.resting)
+    if (mixer.silenced) this.resting = window.setTimeout(() => void ctx.suspend(), FADE * 10_000)
   }
 
   private sync(id: string): void {

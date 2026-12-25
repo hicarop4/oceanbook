@@ -15,6 +15,15 @@ export interface BookSource {
   close(): void
 }
 
+/** Por que um documento não abriu: a pessoa desistiu, o arquivo não serve ou o leitor não foi baixado. */
+export type OpenFailure = 'cancelled' | 'invalid' | 'offline'
+
+export class OpenError extends Error {
+  constructor(readonly reason: OpenFailure) {
+    super(reason)
+  }
+}
+
 /** O mesmo documento com todas as páginas giradas em quartos de volta no sentido horário. */
 export function rotated(source: BookSource, quarterTurns: number): BookSource {
   const turns = ((quarterTurns % 4) + 4) % 4

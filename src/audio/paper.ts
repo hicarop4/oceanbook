@@ -15,7 +15,10 @@ export class PaperSounds {
     private readonly ctx: BaseAudioContext,
     private readonly out: AudioNode,
   ) {
-    for (const name of [...SHEETS, ...COVERS]) void decode(name).then((buffer) => this.buffers.set(name, buffer))
+    for (const name of [...SHEETS, ...COVERS]) {
+      // Sem uma delas o livro só fica mais quieto, e não vale interromper a leitura por isso.
+      decode(name).then((buffer) => this.buffers.set(name, buffer), (error) => console.warn('Som de folha não baixado', error))
+    }
   }
 
   /** `effort` 0..1: uma folha solta soa mais que uma no meio de várias. */

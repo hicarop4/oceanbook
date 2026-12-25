@@ -1,4 +1,5 @@
 import { audio, canvas, loading, mixer, NoScene, notify, presence } from './common'
+import { fonts } from './fonts'
 import { save } from './storage'
 import { $, cover } from './ui/dom'
 import { hydrateIcons } from './ui/icons'
@@ -47,6 +48,8 @@ async function loadRoom(): Promise<Room | null> {
   playSomething(mixer, COMPANY)
   loading.show('Preparando a cena')
   try {
+    // A cena escreve nas lombadas e nas capas assim que é montada.
+    await fonts()
     const opened = await import('./reading')
     await opened.ready
     room = opened

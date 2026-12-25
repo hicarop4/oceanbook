@@ -1,4 +1,4 @@
-# Livro na janela
+# OceanBook
 
 Leitor de PDF que vira um livro 3D: as folhas curvam e fazem sombra, o livro fica em um
 suporte de mesa diante de uma janela com vista para o mar, e o tempo lá fora acompanha os
@@ -91,4 +91,4 @@ As gravações foram cortadas, limpas e niveladas. O número de cada original es
 público.
 
 Usa [three.js](https://threejs.org) (MIT), [pdf.js](https://mozilla.github.io/pdf.js/) (Apache 2.0)
-e as fontes Literata e Atkinson Hyperlegible Next (OFL).
+e as fontes Bricolage Grotesque, Figtree e Literata (OFL).

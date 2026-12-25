@@ -1,4 +1,4 @@
-import { SERIF } from '../../fonts'
+import { fonts } from '../../fonts'
 import type { Size } from '../layout'
 import type { BookSource } from '../source'
 
@@ -26,13 +26,4 @@ export function canvasBook(
     },
     close() {},
   }
-}
-
-/** As medidas do texto só valem depois que a fonte chegou. */
-export function fonts(): Promise<unknown> {
-  return Promise.all([
-    document.fonts.load(`16px ${SERIF}`),
-    document.fonts.load(`italic 16px ${SERIF}`),
-    document.fonts.load(`600 16px ${SERIF}`),
-  ]).catch(() => undefined)
 }

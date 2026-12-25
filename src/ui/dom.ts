@@ -44,11 +44,12 @@ export function paint(input: HTMLInputElement): void {
 
 /**
  * Enquanto `screen` ocupa a tela, o teclado e os leitores de tela não alcançam o que está atrás.
+ * O que está escondido fica de fora, porque pode ser a próxima tela a abrir por cima desta.
  * Quem chama recebe a função que desfaz isso e devolve o foco a quem o tinha.
  */
 export function cover(screen: HTMLElement): () => void {
   const focused = document.activeElement
-  const behind = [...document.querySelectorAll<HTMLElement>('body > :is(main, section, header, nav, aside, button)')].filter((part) => part !== screen && !part.inert)
+  const behind = [...document.querySelectorAll<HTMLElement>('body > :is(main, section, header, nav, aside, button)')].filter((part) => part !== screen && !part.hidden && !part.inert)
   for (const part of behind) part.inert = true
   return () => {
     for (const part of behind) part.inert = false

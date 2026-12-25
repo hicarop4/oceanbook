@@ -18,13 +18,17 @@ cliques: é um arquivo só, sem servidor.
 | Aproximar | Roda do mouse ou pinça; arraste para mover | `+`, `-`, `0` volta ao normal |
 | Ir para uma página | Barra ou número da página | `Home`, `End` |
 | Painéis | Botões Sons e Ambiente, no topo | `S`, `A`, `Esc` fecha |
-| Só os sons, para dormir | Botão Dormir, no topo | `D`; lá dentro, espaço pausa e `Esc` volta |
+| Só os sons, para dormir | Na tela inicial, ou botão Dormir, no topo | `D`; lá dentro, espaço pausa e `Esc` volta |
 | Silenciar tudo | Botão no painel de sons | `M` |
 | Tela cheia | Botão no topo | `F` |
 | Abrir PDF | Botão no topo, ou solte o arquivo na janela | `O` |
 
 Com o mouse parado por 3 segundos, a interface some, e volta inteira quando ele se mexe. Em telas
 de toque, volta com um toque.
+
+**Começo.** A tela inicial pergunta se a pessoa quer o livro com sons ou só os sons, que começam a tocar
+sozinhos: os da última visita ou, na primeira, um clima pronto. A cena 3D só é baixada e montada para
+quem escolhe o livro, então o modo só de sons é leve no celular.
 
 **Formatos.** PDFs em pé e quadrados abrem com a lombada na lateral. PDFs na horizontal abrem
 com a lombada no topo e viram para cima, como um calendário. Documentos com tamanhos
@@ -66,6 +70,8 @@ gravações (precisa de `ffmpeg`, `numpy` e `scipy`).
 
 | Pasta | O que tem |
 | --- | --- |
+| `src/main.ts` | Tela inicial e modo só de sons; não pode importar a cena |
+| `src/reading.ts` | O livro no quarto 3D, baixado só para quem vai ler |
 | `src/document` | Formato e paginação do livro, leitura do PDF, exemplos |
 | `src/book` | Folha, curva, capa, miolo e o movimento das páginas |
 | `src/scene` | Câmera, luz, materiais, quarto, vista da janela, clima e níveis de qualidade |

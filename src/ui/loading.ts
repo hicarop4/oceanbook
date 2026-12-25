@@ -65,12 +65,4 @@ export class LoadingScreen {
       this.root.classList.remove('first')
     }, FADE)
   }
-
-  /** O que não tem conserto fica escrito no lugar do carregamento. */
-  fail(text: string): void {
-    this.root.classList.add('failed')
-    this.text.textContent = text
-    this.commit()
-    this.uncover ??= cover(this.root)
-  }
 }

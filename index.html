@@ -11,7 +11,16 @@
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
-    <section id="loading" class="first" aria-label="Carregando">
+    <section id="start" aria-labelledby="start-title">
+      <h1 id="start-title">Livro na janela</h1>
+      <p>Como você quer começar? Os sons tocam sozinhos.</p>
+      <div class="choices">
+        <button data-action="book"><svg data-icon="spread"></svg><strong>Livro com sons</strong><span>Abra um PDF e leia em um livro 3D, diante do mar.</span></button>
+        <button data-action="sleep"><svg data-icon="sound"></svg><strong>Só os sons</strong><span>Tela escura, para relaxar ou dormir. Leve para o celular.</span></button>
+      </div>
+    </section>
+
+    <section id="loading" class="first" aria-label="Carregando" hidden>
       <div class="volume" aria-hidden="true"><i style="--i: 0"></i><i style="--i: 1"></i><i style="--i: 2"></i><i style="--i: 3"></i><i style="--i: 4"></i><i style="--i: 5"></i><i style="--i: 6"></i><i style="--i: 7"></i><i style="--i: 8"></i><i style="--i: 9"></i></div>
       <p role="status">Preparando a cena</p>
       <button class="quiet" type="button" hidden>Cancelar</button>
@@ -20,11 +29,10 @@
     <main id="stage"><canvas id="scene" tabindex="0" role="img" aria-label="Livro 3D sobre um suporte, diante de uma janela com vista para o mar"></canvas></main>
 
     <section id="welcome" aria-labelledby="welcome-title">
-      <h1 id="welcome-title">Livro na janela</h1>
+      <h2 id="welcome-title">Livro na janela</h2>
       <p>Abra um PDF e leia como um livro de papel, com chuva, mar ou lo-fi ao fundo.</p>
       <div class="actions">
         <button class="primary" data-action="open">Abrir PDF</button>
-        <button class="quiet" data-action="sleep"><svg data-icon="sound"></svg>Só os sons, para dormir</button>
         <button class="quiet" data-action="sample-novel">Folhear Dom Casmurro</button>
       </div>
       <p class="note">Você também pode soltar o arquivo aqui. Ele não sai do seu computador.</p>
@@ -70,7 +78,6 @@
       </div>
     </section>
 
-    <button id="wake" class="chrome" hidden><svg data-icon="sound"></svg><span>Tocar os sons da última visita</span></button>
     <div id="notice" role="status" aria-live="polite"></div>
     <div id="drop" hidden><p>Solte o PDF para encadernar</p></div>
 
@@ -85,7 +92,7 @@
 
     <input id="pdf-file" type="file" accept="application/pdf,.pdf" hidden />
     <input id="audio-file" type="file" accept="audio/*" multiple hidden />
-    <noscript><style>#loading { display: none }</style>O leitor precisa de JavaScript para montar o livro.</noscript>
+    <noscript><style>#start { display: none }</style>O leitor precisa de JavaScript para montar o livro.</noscript>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

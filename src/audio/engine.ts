@@ -27,6 +27,7 @@ export class AudioEngine {
   private readonly tracks = new Map<string, OwnTrack>()
   private paper: GainNode | null = null
   private sheets: PaperSounds | null = null
+  private reading = false
   private faded = 1
   private resting = 0
 
@@ -58,11 +59,22 @@ export class AudioEngine {
       chain(this.master, limiter, ctx.destination)
       this.paper = gain(ctx, this.mixer.gain(PAGE_TURN.id))
       this.paper.connect(this.master)
-      this.sheets = new PaperSounds(ctx, this.paper)
     }
+    this.fetchSheets()
     if (this.ctx.state === 'suspended') await this.ctx.resume()
     this.syncAll()
     for (const { voice } of this.strips.values()) voice.wake?.()
+  }
+
+  /** Há um livro aberto: daqui em diante as folhas e a capa também soam. */
+  startReading(): void {
+    this.reading = true
+    this.fetchSheets()
+  }
+
+  /** Quem só ouve os sons não precisa baixar os do papel. */
+  private fetchSheets(): void {
+    if (this.reading && this.ctx) this.sheets ??= new PaperSounds(this.ctx, this.paper!)
   }
 
   /** Parte do volume geral que resta, 0..1, para os sons irem embora aos poucos. */
@@ -73,11 +85,11 @@ export class AudioEngine {
   }
 
   turnPage(effort: number): void {
-    if (this.running && this.mixer.gain(PAGE_TURN.id) > 0) this.sheets!.turn(effort)
+    if (this.running && this.mixer.gain(PAGE_TURN.id) > 0) this.sheets?.turn(effort)
   }
 
   moveCover(opening: boolean): void {
-    if (this.running && this.mixer.gain(PAGE_TURN.id) > 0) this.sheets!.cover(opening)
+    if (this.running && this.mixer.gain(PAGE_TURN.id) > 0) this.sheets?.cover(opening)
   }
 
   /** Inclui um arquivo de áudio do leitor como mais uma fonte. Devolve o id da fonte. */

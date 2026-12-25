@@ -1,11 +1,11 @@
 import type { AudioEngine } from '../audio/engine'
 import type { Mixer } from '../audio/mixer'
 import { SleepTimer } from '../audio/sleep-timer'
-import { load, save } from '../settings'
+import { load, save } from '../storage'
 import { isTouch } from '../touch'
 import { $, choices, cover } from './dom'
 import { ScreenLock } from './screen-lock'
-import { LULLABY } from './sound-panel'
+import { LULLABY, playSomething } from './sound-panel'
 
 const TIMES = { sempre: null, 15: 15, 30: 30, 60: 60, 120: 120 } as const
 type Time = `${keyof typeof TIMES}`
@@ -68,9 +68,7 @@ export class SleepScreen {
     document.body.classList.add('sleeping')
     this.uncover = cover(this.root)
     this.covering = window.setTimeout(() => this.events.onCover(true), DUSK)
-    const { mixer } = this
-    if (![...mixer.ids('ambience'), ...mixer.ids('music')].some((id) => mixer.channel(id).on)) mixer.apply(LULLABY.levels)
-    if (mixer.silenced) mixer.setSilenced(false)
+    playSomething(this.mixer, LULLABY)
     this.quiet = false
     this.restart()
     this.holdScreen()

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { recall, remember, save } from '../src/settings'
+import { recall, remember } from '../src/settings'
+import { save } from '../src/storage'
 
 describe('onde o leitor parou', () => {
   beforeEach(() => {

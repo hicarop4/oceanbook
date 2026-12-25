@@ -45,11 +45,22 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; outline:
 .tool:disabled { opacity: 0.35; cursor: default; background: none; }
 .icon-only { width: 44px; padding: 0; flex: none; }
 
+/* Tela inicial: aparece antes de tudo, sem esperar a cena */
+#start { position: fixed; inset: 0; z-index: 1; display: flex; flex-direction: column; justify-content: safe center; gap: 18px; padding: 28px clamp(20px, 8vw, 120px); overflow-y: auto; background: var(--glass-deep); }
+#start h1 { font: 500 clamp(40px, 6vw, 76px) / 1.02 var(--serif); letter-spacing: -0.02em; }
+#start p { font-size: 19px; }
+.choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; max-width: 760px; margin-top: 14px; }
+.choices button { display: grid; justify-items: start; align-content: start; gap: 6px; padding: 24px; border: 1px solid #5d8578; border-radius: 14px; background: var(--glass); text-align: left; }
+.choices button:hover { border-color: var(--glow); }
+.choices svg { width: 34px; height: 34px; margin-bottom: 12px; color: var(--glow); }
+.choices strong { font: 550 25px/1.2 var(--serif); }
+.choices span { color: var(--page-soft); }
+
 /* Abertura */
 #welcome { position: fixed; inset: 0 auto 0 0; width: min(46vw, 620px); padding: 0 24px 0 clamp(24px, 5vw, 76px); display: flex; flex-direction: column; justify-content: center; gap: 20px; pointer-events: none; transition: opacity 0.5s, visibility 0.5s; }
 #welcome::before { content: ''; position: absolute; inset: 0 -30% 0 0; z-index: -1; background: linear-gradient(90deg, rgb(8 32 27 / 0.94) 25%, rgb(8 32 27 / 0.66) 62%, transparent); }
 #welcome > * { pointer-events: auto; }
-#welcome h1 { font: 500 clamp(40px, 5vw, 68px) / 1.02 var(--serif); letter-spacing: -0.02em; text-wrap: balance; }
+#welcome h2 { font: 500 clamp(40px, 5vw, 68px) / 1.02 var(--serif); letter-spacing: -0.02em; text-wrap: balance; }
 #welcome p { font-size: 19px; max-width: 34ch; }
 #welcome .note { font-size: 15px; color: var(--page-soft); }
 body.reading #welcome { opacity: 0; visibility: hidden; }
@@ -160,10 +171,8 @@ body.idle #sleep > * { opacity: 0; pointer-events: none; transition: opacity 2s,
 .volume { position: relative; width: 176px; height: 92px; border-bottom: 4px solid #3a7362; border-radius: 0 0 3px 3px; }
 .volume i { position: absolute; left: 50%; bottom: 1px; width: 82px; height: 2px; border-radius: 1px; background: var(--page); transform-origin: 0 50%; transform: rotate(calc(-1deg * (4 + (9 - var(--i)) * 3))); transition: transform 0.75s cubic-bezier(0.45, 0.05, 0.3, 1); }
 .volume i.turned { transform: rotate(calc(-1deg * (176 - var(--i) * 3))); background: var(--glow); transition: transform 0.75s cubic-bezier(0.45, 0.05, 0.3, 1), background 0.75s; }
-.failed .volume { display: none; }
 
 /* Avisos */
-#wake { position: fixed; bottom: 82px; left: 50%; translate: -50% 0; display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 0 18px; border: 0; border-radius: 10px; background: var(--glow); color: #1b2a1d; font-weight: 600; white-space: nowrap; }
 #notice { position: fixed; z-index: 4; top: 80px; left: 50%; translate: -50% 0; max-width: min(460px, 100vw - 40px); padding: 12px 18px; border-radius: 10px; background: var(--glass-deep); border: 1px solid var(--line); opacity: 0; visibility: hidden; transition: opacity 0.3s, visibility 0.3s; }
 #notice.show { opacity: 1; visibility: visible; }
 #notice.error { border-color: var(--alert); }
@@ -178,19 +187,16 @@ dialog input { height: 48px; padding: 0 14px; border: 1px solid #5d8578; border-
 @media (max-width: 860px) {
   #welcome { inset: auto 0 0; width: auto; padding: 90px 20px 22px; gap: 14px; justify-content: flex-end; }
   #welcome::before { inset: 0; background: linear-gradient(transparent, rgb(8 32 27 / 0.92) 34%); }
-  #welcome h1 { font-size: 38px; }
+  #welcome h2 { font-size: 38px; }
   #welcome p { font-size: 17px; }
   .actions > * { flex: 1 1 auto; }
-  /* Embaixo estão os botões da abertura. */
-  body:not(.reading) #wake { inset: 14px auto auto 50%; }
   #sleep { grid-template-columns: minmax(0, 1fr); align-content: start; }
   #sleep .panel { overflow: visible; }
 }
 @media (max-width: 700px) {
+  .choices { grid-template-columns: minmax(0, 1fr); }
+  .choices button { padding: 18px; }
   :root { --edge: 10px; }
-  /* Os dois primeiros botões cabem lado a lado. */
-  #welcome .actions { gap: 8px; }
-  #welcome .actions > * { gap: 6px; padding: 0 7px; }
   #top { gap: 8px; top: 10px; }
   #top .tool span { display: none; }
   #top > button { width: 46px; padding: 0; }

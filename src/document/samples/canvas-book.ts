@@ -1,3 +1,4 @@
+import { SERIF } from '../../fonts'
 import type { Size } from '../layout'
 import type { BookSource } from '../source'
 
@@ -26,8 +27,6 @@ export function canvasBook(
     close() {},
   }
 }
-
-export const SERIF = '"Literata Variable", Georgia, serif'
 
 /** As medidas do texto só valem depois que a fonte chegou. */
 export function fonts(): Promise<unknown> {

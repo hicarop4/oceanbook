@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import type { Daylight } from './daylight'
+import { COVER, FullScreen } from './fullscreen'
 import type { Weather } from './weather'
 
 /** Vão da janela no plano da parede do fundo. */
@@ -24,10 +25,6 @@ float fbm(vec2 p) {
   return s;
 }`
 
-const FULLSCREEN = /* glsl */ `
-varying vec2 vUv;
-void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`
-
 const OUTSIDE = /* glsl */ `
 precision highp float;
 varying vec2 vUv;
@@ -46,6 +43,26 @@ vec3 airlight(vec3 dir) {
   return col;
 }
 
+// Nuvens em um teto plano: perto do horizonte elas se achatam e se juntam, como no céu real.
+vec4 clouds(vec3 dir, float gray) {
+  vec2 p = dir.xz / (max(dir.y, 0.0) + 0.085) * 0.62 + vec2(uTime * 0.0045, uTime * 0.002);
+  vec2 bend = vec2(fbm(p * 0.9 + 3.1), fbm(p * 0.9 + 8.7)) - 0.5;
+  float mass = fbm(p + bend * 0.9) + (fbm(p * 5.3 + bend * 3.0) - 0.48) * 0.16;
+  float edge = mix(0.45, 0.2, gray), body = smoothstep(edge, edge + mix(0.2, 0.45, gray), mass);
+  // Quanto de nuvem há no caminho até o sol define o lado claro e o lado escuro.
+  vec2 way = normalize(uSunDir.xz) * 0.16;
+  float block = max(0.0, fbm(p + bend * 0.9 + way) - edge) * 6.0 + body * 0.35;
+  float lit = exp(-block * 1.9);
+  float toSun = max(dot(dir, uSunDir), 0.0);
+  vec3 shade = mix(uHorizon, uZenith, 0.62) * 0.66;
+  vec3 col = shade + uSun * uSunPower * lit * (0.5 + 1.1 * pow(toSun, 6.0));
+  // Borda fina acesa por trás.
+  col += uSun * uSunPower * pow(toSun, 24.0) * (1.0 - body) * 1.4;
+  float light = dot(uHorizon, vec3(0.3, 0.5, 0.2));
+  col = mix(col, vec3(0.62, 0.7, 0.78) * light * (0.35 + 0.75 * lit + 0.25 * mass), gray);
+  return vec4(col, body * mix(0.88, 0.98, gray) * smoothstep(0.0, 0.045, dir.y));
+}
+
 vec3 sky(vec3 dir) {
   vec3 col = airlight(dir);
   vec2 polar = vec2(dir.x / max(-dir.z, 0.15), dir.y);
@@ -56,81 +73,111 @@ vec3 sky(vec3 dir) {
   float spark = smoothstep(0.24, 0.02, length(fract(grid) - 0.25 - star.xy * 0.5)) * step(0.955, star.z) * (0.25 + star.x * star.x * 1.1);
   col += vec3(0.8, 0.9, 1.0) * spark * uStars * (0.55 + 0.45 * sin(uTime * (1.0 + star.x * 3.0) + star.y * 40.0)) * (1.0 - gray);
 
-  float disk = smoothstep(0.99925, 0.99955, dot(dir, uSunDir));
-  col += uSun * uSunPower * disk * 4.0 * (1.0 - gray * 0.95);
-
-  vec2 p = vec2(polar.x * 1.7 + uTime * 0.006, polar.y * 8.0);
-  float mass = fbm(p + fbm(p * 1.7 + uTime * 0.004) * 0.7);
-  float cover = smoothstep(mix(0.5, 0.18, gray), mix(0.85, 0.55, gray), mass);
-  float lit = pow(max(dot(dir, uSunDir), 0.0), 5.0);
-  vec3 cloud = mix(uHorizon * 0.95 + 0.05, uZenith * 0.7 + uHorizon * 0.35, smoothstep(0.35, 0.9, mass));
-  cloud += uSun * lit * 0.45 * uSunPower;
-  cloud = mix(cloud, vec3(dot(cloud, vec3(0.3, 0.5, 0.2))) * vec3(0.62, 0.7, 0.78), gray);
-  col = mix(col, cloud, cover * mix(0.6, 0.96, gray) * smoothstep(-0.01, 0.05, dir.y));
+  float disk = smoothstep(0.999895, 0.99994, dot(dir, uSunDir));
+  col += uSun * uSunPower * disk * 18.0 * (1.0 - gray * 0.95);
+  vec4 cloud = clouds(dir, gray);
+  col = mix(col, cloud.rgb, cloud.a);
 
   // Relâmpago: clarão nas nuvens e o raio.
-  col += vec3(0.62, 0.7, 1.0) * uFlash * (0.35 + mass);
+  col += vec3(0.62, 0.7, 1.0) * uFlash * (0.35 + cloud.a * 0.8 * fbm(polar * vec2(3.0, 9.0)));
   float path = uBolt + (noise(vec2(dir.y * 26.0, uBolt * 40.0)) - 0.5) * 0.12 + (noise(vec2(dir.y * 110.0, uBolt * 90.0)) - 0.5) * 0.03;
   float d = abs(polar.x - path);
   col += vec3(0.8, 0.86, 1.0) * uFlash * uFlash * (0.0022 / (d + 0.0007)) * smoothstep(0.5, 0.3, dir.y);
   return col;
 }
 
-// Soma de ondas com crista fina: devolve inclinação (xy) e altura (z).
-vec3 swell(vec2 p, float far, float force) {
-  vec3 sum = vec3(0.0);
-  float f = 0.16, a = 1.0, angle = 1.25;
-  for (int i = 0; i < 7; i++) {
+struct Water { vec2 slope; float height; float rough; };
+
+/**
+ * Ondas de vento, da ondulação de fundo às rugas. Cada onda empurra as seguintes para a
+ * própria crista, o que afina o topo e alarga o vale. O que fica menor que um pixel vira
+ * aspereza, para o mar distante espelhar o céu inteiro em vez de cintilar.
+ */
+Water water(vec2 p, float far, float force) {
+  Water w = Water(vec2(0.0), 0.0, 0.0);
+  float f = 0.13, a = 1.0, total = 0.0, spread = 0.6;
+  float pixel = far * far * 0.00012;
+  for (int i = 0; i < 17; i++) {
+    float k = float(i);
+    float angle = 1.35 + (hash(vec2(k, 7.0)) - 0.5) * 2.0 * spread;
     vec2 d = vec2(cos(angle), sin(angle));
-    float phase = dot(p, d) * f + uTime * sqrt(9.8 * f) * 0.55 + float(i) * 2.1 + noise(p * f * 0.6) * 2.2;
-    float crest = exp(sin(phase) - 1.0);
-    float keep = exp(-far * f * 0.012);
-    sum.xy += d * cos(phase) * crest * a * f * keep;
-    sum.z += crest * a * keep;
-    f *= 1.72; a *= 0.6; angle += 1.7;
+    float x = dot(p, d) * f + uTime * sqrt(9.8 * f) * 0.62 + k * 2.4;
+    float crest = exp(sin(x) - 1.0), lean = crest * cos(x);
+    float keep = exp(-pow(pixel * f, 2.0) * 0.25);
+    float steep = a * f * force;
+    w.slope += d * lean * steep * keep;
+    w.rough += steep * steep * (1.0 - keep * keep) * 0.16;
+    w.height += crest * a; total += a;
+    p -= d * lean * a * 0.9;
+    f *= 1.37; a *= 0.735; spread = min(spread + 0.14, 2.6);
   }
-  return sum * vec3(vec2(force), 1.0);
+  w.height /= total;
+  w.rough = sqrt(w.rough + 0.0011);
+  return w;
 }
 
 vec3 sea(vec3 dir) {
   float far = SEA / max(-dir.y, 0.0025);
   vec2 p = uEye.xz + dir.xz * far;
-  float force = 0.5 + uWaves * 1.5 + uStorm * 0.5;
-  vec3 wave = swell(p, far, force);
-  vec3 n = normalize(vec3(-wave.x, 1.0, -wave.y));
-  float facing = max(dot(n, -dir), 0.0);
-  float fresnel = 0.03 + 0.97 * pow(1.0 - facing, 5.0);
-  vec3 bounce = reflect(dir, n);
-  bounce.y = abs(bounce.y);
-  vec3 mirrored = airlight(normalize(bounce));
+  float force = 0.22 + uWaves * 0.42 + uStorm * 0.22;
+  Water w = water(p, far, force);
+  vec3 n = normalize(vec3(-w.slope.x, 1.0, -w.slope.y));
   float gray = clamp(uRain * 0.85 + uStorm * 0.5, 0.0, 1.0);
-  mirrored = mix(mirrored, vec3(dot(mirrored, vec3(0.33))) * vec3(0.6, 0.68, 0.76), gray);
-  float light = 0.25 + 0.75 * clamp(dot(uHorizon, vec3(0.4)), 0.0, 1.0);
-  vec3 body = mix(uDeep, uShallow, clamp(0.1 + wave.z * 0.2 + 18.0 / far, 0.0, 0.8)) * light;
+
+  float facing = clamp(dot(n, -dir), 0.0, 1.0);
+  // De raspão, só as faces viradas para nós aparecem: o espelho nunca chega a 100%.
+  float fresnel = 0.02 + 0.98 * pow(1.0 - facing, 5.0) / (1.0 + 9.0 * w.rough);
+  vec3 bounce = reflect(dir, n);
+  bounce.y = abs(bounce.y) + w.rough * 0.9;
+  bounce = normalize(bounce);
+  vec3 mirrored = airlight(bounce);
+  vec4 above = clouds(bounce, gray);
+  mirrored = mix(mirrored, above.rgb, above.a * 0.75);
+
+  float light = 0.12 + 0.88 * clamp(dot(uHorizon, vec3(0.4)), 0.0, 1.0);
+  float toSun = pow(max(dot(normalize(vec3(dir.x, 0.0, dir.z)), normalize(vec3(uSunDir.x, 0.0, uSunDir.z))), 0.0), 4.0);
+  // Crista contra o sol deixa a luz passar e acende em verde.
+  vec3 body = uDeep * 0.55 + uShallow * (0.1 + 0.55 * smoothstep(0.3, 0.75, w.height) * (0.35 + 0.65 * toSun)) + uShallow * 0.35 * smoothstep(110.0, 40.0, far);
+  body *= light;
   body = mix(body, vec3(dot(body, vec3(0.33))) * vec3(0.8, 0.95, 1.0), gray * 0.6);
-  vec3 col = mix(body, mirrored, clamp(fresnel, 0.0, 0.85));
+  vec3 col = mix(body, mirrored, clamp(fresnel, 0.0, 0.92));
 
-  float glitter = pow(max(dot(normalize(bounce), uSunDir), 0.0), 240.0);
-  col += uSun * uSunPower * glitter * 3.2 * (1.0 - gray);
+  // Rastro do sol: quantas facetas têm exatamente a inclinação que o reflete até nós.
+  vec3 h = normalize(uSunDir - dir);
+  vec2 miss = -h.xz / h.y - w.slope;
+  float spread = w.rough * w.rough + 0.0016;
+  float glitter = exp(-dot(miss, miss) / (2.0 * spread)) / (6.28 * spread);
+  float gleam = 0.02 + 0.98 * pow(1.0 - clamp(dot(h, -dir), 0.0, 1.0), 5.0);
+  col += uSun * uSunPower * min(glitter * gleam * 0.34, 9.0) * (1.0 - gray * 0.97);
 
-  // Carneirinhos no mar aberto e linhas de arrebentação perto da praia.
-  float froth = fbm(p * 0.9 + uTime * 0.25);
-  float caps = smoothstep(1.55 - uWaves * 0.35, 2.1, wave.z) * smoothstep(0.45, 0.7, froth) * uWaves;
-  float line = p.y * 0.19 - uTime * 0.42 + noise(vec2(p.x * 0.07, uTime * 0.06)) * 3.5;
-  float surf = pow(0.5 + 0.5 * sin(line), 9.0) * smoothstep(75.0, 34.0, far) * smoothstep(0.3, 0.62, froth);
-  float foam = clamp(caps * exp(-far * 0.008) + surf * (0.18 + uWaves * 0.95), 0.0, 1.0);
-  col = mix(col, (uHorizon * 0.5 + 0.5) * (0.25 + 0.75 * light), foam * 0.85);
+  // Espuma rendada: nas cristas em mar aberto e nas linhas de arrebentação.
+  vec2 drift = p * 0.55 + vec2(0.0, uTime * 0.32);
+  float lace = 1.0 - abs(fbm(drift + fbm(drift * 1.7) * 0.8) * 2.0 - 1.0);
+  lace = smoothstep(0.72, 0.98, lace) + 0.55 * smoothstep(0.55, 0.85, fbm(p * 2.6 + uTime * 0.2));
+  float caps = smoothstep(0.66 - uWaves * 0.12 - uStorm * 0.08, 0.86, w.height) * (uWaves * 0.9 + uStorm * 0.5) * exp(-far * 0.006);
+  float line = p.y * 0.15 - uTime * 0.36 + noise(vec2(p.x * 0.06, uTime * 0.05)) * 4.2 + noise(vec2(p.x * 0.3, 2.0)) * 0.8;
+  float roll = fract(line / 6.2832);
+  float surf = (smoothstep(0.86, 0.97, roll) + 0.55 * smoothstep(0.0, 0.05, roll) * smoothstep(0.55, 0.05, roll)) * smoothstep(100.0, 52.0, far);
+  float foam = clamp((caps * 1.5 + surf * (0.25 + uWaves * 1.1)) * lace, 0.0, 1.0);
+  col = mix(col, (uHorizon * 0.45 + 0.42 + uSun * uSunPower * 0.12) * (0.18 + 0.82 * light), foam * 0.9);
   col += vec3(0.5, 0.6, 0.9) * uFlash * 0.35 * (0.3 + fresnel);
-  return mix(col, airlight(normalize(vec3(dir.x, 0.004, dir.z))) * mix(1.0, 0.6, gray), 1.0 - exp(-far * 0.0011));
+  vec3 haze = airlight(normalize(vec3(dir.x, 0.004, dir.z)));
+  haze = mix(haze, vec3(0.62, 0.7, 0.78) * dot(uHorizon, vec3(0.3, 0.5, 0.2)) * 0.8, gray);
+  return mix(col, haze, 1.0 - exp(-far * 0.00075));
 }
 
 // Costão com farol, à esquerda.
 vec4 headland(vec2 at) {
   float span = smoothstep(-0.3, -0.52, at.x);
   float ridge = span * (0.03 + 0.028 * noise(vec2(at.x * 9.0, 3.0)) + 0.008 * noise(vec2(at.x * 60.0, 1.0))) - 0.004;
-  float land = smoothstep(0.0016, 0.0, at.y - ridge) * smoothstep(-0.007, -0.004, at.y);
+  float land = smoothstep(0.0016, 0.0, at.y - ridge) * smoothstep(-0.007, -0.004, at.y) * step(0.002, span);
   float tower = step(abs(at.x + 0.44), 0.0042 - max(at.y - 0.02, 0.0) * 0.02) * step(0.0, at.y) * step(at.y, 0.082);
-  vec3 col = mix(mix(uZenith, uHorizon, 0.42) * 0.42, uHorizon * 0.62 + 0.03, tower);
+  // Rocha em camadas, com mato no alto e a bruma da distância.
+  float rock = noise(vec2(at.x * 160.0, at.y * 420.0)) * 0.5 + noise(vec2(at.x * 60.0 + at.y * 90.0, at.y * 900.0)) * 0.5;
+  vec3 stone = mix(vec3(0.2, 0.16, 0.13), vec3(0.42, 0.36, 0.3), rock) * (uHorizon * 0.8 + uZenith * 0.3);
+  vec3 scrub = vec3(0.12, 0.17, 0.09) * (uHorizon + uZenith * 0.4) * (0.7 + 0.6 * rock);
+  vec3 cliff = mix(mix(stone, scrub, smoothstep(ridge * 0.45, ridge * 0.8, at.y + rock * 0.008)), uHorizon * 0.7, 0.28);
+  vec3 col = mix(cliff, uHorizon * 0.72 + 0.06, tower);
   return vec4(col, max(land, tower));
 }
 
@@ -138,8 +185,11 @@ vec3 beacon(vec2 at) {
   vec2 p = at - vec2(-0.44, 0.086);
   float turn = uTime * 0.7;
   float flare = exp(-length(p) * 95.0) * (0.3 + 2.4 * pow(max(cos(turn), 0.0), 26.0));
-  float sweep = exp(-abs(p.y - p.x * 0.05) * 170.0) * exp(-abs(p.x) * 2.2) * step(0.0, p.x * cos(turn * 0.5)) * pow(abs(sin(turn * 0.5)), 3.0);
-  return vec3(1.0, 0.86, 0.58) * (flare * 1.6 + sweep * 0.22) * clamp(0.1 + uStars + uRain * 0.4, 0.0, 1.0);
+  // O facho só se vê no ar úmido, e se abre conforme se afasta da torre.
+  float reach = abs(p.x), width = 0.004 + reach * 0.05;
+  float across = (p.y - p.x * 0.05) / width;
+  float sweep = exp(-across * across) * exp(-reach * 5.0) * smoothstep(0.0, 0.02, p.x * cos(turn * 0.5)) * pow(abs(sin(turn * 0.5)), 3.0);
+  return vec3(1.0, 0.86, 0.58) * (flare * 1.6 + sweep * 0.05) * clamp(0.1 + uStars + uRain * 0.4, 0.0, 1.0);
 }
 
 float bird(vec2 p, float size, float beat) {
@@ -244,7 +294,7 @@ void main() {
   }
   float clear = clamp(drops.z, 0.0, 1.0);
   vec2 uv = clamp(vUv - drops.xy * vec2(0.035 / uAspect, 0.035), 0.0, 1.0);
-  float blur = 0.55 + uRain * 2.6 * (1.0 - clear);
+  float blur = uRain * 3.1 * (1.0 - clear);
   vec3 col = textureLod(uView, uv, blur).rgb;
   // Vidro embaçado clareia um pouco; a gota ganha brilho em cima e sombra embaixo.
   col = mix(col, vec3(dot(col, vec3(0.33))) + 0.015, uRain * 0.22 * (1.0 - clear));
@@ -258,8 +308,7 @@ void main() {
 export class WindowView {
   readonly glass: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>
   private readonly target: THREE.WebGLRenderTarget
-  private readonly scene = new THREE.Scene()
-  private readonly camera = new THREE.Camera()
+  private readonly screen = new FullScreen()
   private readonly outside: THREE.ShaderMaterial
   private flash = 0
   private flicker: number[] = []
@@ -271,10 +320,9 @@ export class WindowView {
       generateMipmaps: true,
       depthBuffer: false,
     })
-    this.resize(1100)
     const u = (value: unknown) => ({ value })
     this.outside = new THREE.ShaderMaterial({
-      vertexShader: FULLSCREEN,
+      vertexShader: COVER,
       fragmentShader: OUTSIDE,
       depthTest: false,
       uniforms: {
@@ -284,9 +332,6 @@ export class WindowView {
         uRect: u(new THREE.Vector4(opening.x - opening.width / 2, opening.y, opening.width, opening.height)), uPlane: u(opening.z),
       },
     })
-    const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.outside)
-    quad.frustumCulled = false
-    this.scene.add(quad)
 
     this.glass = new THREE.Mesh(
       new THREE.PlaneGeometry(opening.width, opening.height),
@@ -297,6 +342,11 @@ export class WindowView {
       }),
     )
     this.glass.position.set(opening.x, opening.y + opening.height / 2, opening.z)
+  }
+
+  /** A paisagem sem o vidro na frente. */
+  get landscape(): THREE.Texture {
+    return this.target.texture
   }
 
   /** Clarão atual, para a cena iluminar o quarto junto. */
@@ -337,10 +387,7 @@ export class WindowView {
     u.uSun.value.copy(light.sun)
     u.uSunDir.value.set(light.sunX, light.sunY, -1).normalize()
 
-    const before = renderer.getRenderTarget()
-    renderer.setRenderTarget(this.target)
-    renderer.render(this.scene, this.camera)
-    renderer.setRenderTarget(before)
+    this.screen.draw(renderer, this.outside, this.target)
 
     this.glass.material.uniforms.uTime.value = time
     this.glass.material.uniforms.uRain.value = weather.rain

@@ -22,6 +22,11 @@ export class Glide {
     return this.elapsed >= this.duration
   }
 
+  /** Já passou da espera pedida em `aim`. */
+  get started(): boolean {
+    return this.elapsed > 0
+  }
+
   aim(target: number, seconds: number, delay = 0): void {
     this.from = this.value
     this.speed = this.velocity
@@ -30,11 +35,18 @@ export class Glide {
     this.duration = seconds
   }
 
-  /** Coloca o valor sob controle direto (arraste), guardando a velocidade para depois. */
-  drive(value: number, dt: number): void {
-    if (dt > 0) this.velocity += ((value - this.value) / dt - this.velocity) * Math.min(1, dt * 18)
-    this.value = this.from = this.to = value
-    this.elapsed = this.duration = 0
+  /** Vai direto ao valor, sem movimento. */
+  jump(value: number): void {
+    this.place(value)
+    this.velocity = 0
+  }
+
+  /** Segue a mão de perto, um quadro por vez, guardando a velocidade para quando ela soltar. */
+  follow(goal: number, dt: number): void {
+    if (dt <= 0) return
+    const value = this.value + (goal - this.value) * (1 - Math.exp(-dt * 24))
+    this.velocity += ((value - this.value) / dt - this.velocity) * Math.min(1, dt * 18)
+    this.place(value)
   }
 
   update(dt: number): number {
@@ -55,5 +67,10 @@ export class Glide {
     this.velocity = v + 3 * c3 * t ** 2 + 4 * c4 * t ** 3 + 5 * c5 * t ** 4
     if (t >= T) this.value = this.to
     return this.value
+  }
+
+  private place(value: number): void {
+    this.value = this.from = this.to = value
+    this.elapsed = this.duration = 0
   }
 }

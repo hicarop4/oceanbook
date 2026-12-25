@@ -1,5 +1,6 @@
 import type { BookSource } from '../source'
-import { canvasBook, fonts, SERIF } from './canvas-book'
+import { SERIF } from '../../fonts'
+import { canvasBook, fonts } from './canvas-book'
 
 // Machado de Assis, Dom Casmurro (1899), domínio público.
 const CHAPTERS: { title: string; paragraphs: string[] }[] = [

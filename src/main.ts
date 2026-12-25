@@ -1,4 +1,4 @@
-import { PAPER, SOUNDS } from './audio/catalog'
+import { PAGE_TURN, SOUNDS } from './audio/catalog'
 import { AudioEngine } from './audio/engine'
 import { Mixer } from './audio/mixer'
 import { openPdf, OpenError } from './document/pdf-source'
@@ -8,16 +8,16 @@ import { novelSample } from './document/samples/novel'
 import { Reader } from './reader'
 import { HOURS } from './scene/daylight'
 import { Stage } from './scene/stage'
-import type { Weather } from './scene/weather'
-import { load, loadSettings, recallPage, rememberPage, save, type Paper, type Settings } from './settings'
+import { CALM, type Weather } from './scene/weather'
+import { load, loadSettings, PAPERS, recall, remember, save, type Settings } from './settings'
+import { isTouch } from './touch'
 import { $, paint } from './ui/dom'
 import { bindGestures } from './ui/gestures'
 import { hydrateIcons, setIcon } from './ui/icons'
+import { Presence } from './ui/presence'
 import { RoomPanel } from './ui/room-panel'
 import { SoundPanel } from './ui/sound-panel'
 
-const PAPERS: Record<Paper, string> = { branco: '#ffffff', creme: '#f7e8c8', cinza: '#c9ccc9' }
-const IDLE_AFTER = 4000
 const NARROW = '(max-width: 700px)'
 
 const settings = loadSettings()
@@ -35,7 +35,7 @@ const panels = [
 hydrateIcons()
 
 /* Som */
-const mixer = new Mixer([...SOUNDS, PAPER], load('mixer'))
+const mixer = new Mixer([...SOUNDS, PAGE_TURN], load('mixer'))
 const audio = new AudioEngine(mixer, SOUNDS, {
   onStrike(power, inSeconds) {
     setTimeout(() => mixer.channel('trovoada').on && stage.strike(power), Math.max(0, inSeconds) * 1000)
@@ -43,18 +43,19 @@ const audio = new AudioEngine(mixer, SOUNDS, {
 })
 
 /* Cena e leitura */
-const stage = new Stage(canvas, { still: settings.still })
+const stage = new Stage(canvas)
 const reader = new Reader(stage, {
   onChange: showPosition,
   onTurn: (effort) => audio.turnPage(effort),
   onCover: (opening) => audio.moveCover(opening),
 })
 bindGestures(canvas, stage, reader)
+const presence = new Presence($('#popup'), () => togglePanel(-1))
 
 const roomPanel = new RoomPanel($('#room'), settings, { onChange: change, onRotate: () => reader.rotate() })
 const soundPanel = new SoundPanel($('#sounds'), mixer, {
   onMood: (hour) => {
-    roomPanel.setHour(hour)
+    roomPanel.selectHour(hour)
     change({ hour })
   },
   onAddFiles: () => audioInput.click(),
@@ -66,10 +67,7 @@ const soundPanel = new SoundPanel($('#sounds'), mixer, {
 
 mixer.subscribe(() => {
   showWeather()
-  // Arquivos do leitor não sobrevivem à visita, então não entram no que é salvo.
-  const snapshot = mixer.snapshot()
-  for (const id of Object.keys(snapshot.channels)) if (id.startsWith('arquivo-')) delete snapshot.channels[id]
-  save('mixer', snapshot)
+  save('mixer', mixer.snapshot())
 })
 
 reader.setView(settings.view)
@@ -80,36 +78,58 @@ void start()
 
 async function start(): Promise<void> {
   layout()
-  reader.open(await novelSample(), null)
-  wake.hidden = !mixer.ids().some((id) => id !== PAPER.id && mixer.channel(id).on)
+  const cover = await novelSample()
+  if (!requests) reader.open(cover, null)
+  wake.hidden = !mixer.ids().some((id) => id !== PAGE_TURN.id && mixer.channel(id).on)
 }
 
 /* Documentos */
+let requests = 0
+/** Vale o último pedido: um PDF demorado não toma o lugar do que foi aberto depois dele. */
+async function request(load: (current: () => boolean) => Promise<BookSource>): Promise<void> {
+  const mine = ++requests
+  const source = await load(() => mine === requests)
+  if (mine === requests) show(source)
+  else source.close()
+}
+
 async function openFile(file: File): Promise<void> {
-  notify(`Abrindo ${file.name}…`, { sticky: true })
+  let current = () => true
+  const tell: typeof notify = (...message) => current() && notify(...message)
   try {
-    const source = await openPdf(file, {
-      askPassword,
-      onProgress: (done) => notify(`Encadernando ${file.name}: ${Math.round(done * 100)}%`, { sticky: true }),
+    await request((isCurrent) => {
+      current = isCurrent
+      tell(`Abrindo ${file.name}…`, { sticky: true })
+      return openPdf(file, {
+        askPassword: (wrong) => (current() ? askPassword(wrong) : Promise.resolve(null)),
+        onProgress: (done) => tell(`Encadernando ${file.name}: ${Math.round(done * 100)}%`, { sticky: true }),
+      })
     })
-    show(source)
-    notify('')
+    tell('')
   } catch (error) {
-    if (error instanceof OpenError && error.reason === 'cancelled') return notify('')
-    notify(`Não foi possível abrir ${file.name}. O arquivo pode estar corrompido ou não ser um PDF.`, { error: true })
+    if (error instanceof OpenError && error.reason === 'cancelled') return tell('')
+    tell(`Não foi possível abrir ${file.name}. O arquivo pode estar corrompido ou não ser um PDF.`, { error: true })
   }
 }
 
 function show(source: BookSource): void {
   document.body.classList.add('reading')
-  reader.open(source, recallPage(source.id) ?? 1)
+  const { page, rotation } = recall(source.id)
+  reader.open(source, page, rotation)
   layout()
+  presence.showBars()
   canvas.focus({ preventScroll: true })
 }
 
-function askPassword(wrong: boolean): Promise<string | null> {
+async function askPassword(wrong: boolean): Promise<string | null> {
   notify('')
   const dialog = $<HTMLDialogElement>('#password')
+  // Um pedido novo encerra a pergunta que ficou aberta por outro documento.
+  if (dialog.open) {
+    const closed = new Promise((resolve) => dialog.addEventListener('close', resolve, { once: true }))
+    dialog.close('cancel')
+    await closed
+  }
   const input = $<HTMLInputElement>('#password-input')
   $('#password-hint').textContent = wrong ? 'Essa senha não abriu o arquivo. Confira e tente de novo.' : 'Digite a senha para abrir. Ela é usada só aqui, neste navegador.'
   input.value = ''
@@ -125,18 +145,22 @@ function askPassword(wrong: boolean): Promise<string | null> {
 }
 
 /* Ações dos botões e do teclado */
-const actions: Record<string, () => void> = {
+const actions: Record<string, () => unknown> = {
   open: () => pdfInput.click(),
-  'sample-novel': () => void novelSample().then(show),
-  'sample-album': () => void albumSample().then(show),
+  'sample-novel': () => void request(novelSample),
+  'sample-album': () => void request(albumSample),
   previous: () => reader.previous(),
   next: () => reader.next(),
   view: () => change({ view: reader.otherView }),
-  'zoom-in': () => stage.zoomBy(1.3),
-  'zoom-out': () => stage.zoomBy(1 / 1.3),
-  fullscreen: () => {
-    const change = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()
-    void change.catch(() => notify('Este navegador não liberou a tela cheia.'))
+  'zoom-in': () => stage.rig.zoomBy(1.3),
+  'zoom-out': () => stage.rig.zoomBy(1 / 1.3),
+  fullscreen: async () => {
+    try {
+      // No iPhone a função nem existe, e a chamada falha na hora.
+      await (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen())
+    } catch {
+      notify('Este navegador não liberou a tela cheia.')
+    }
   },
 }
 for (const button of document.querySelectorAll<HTMLButtonElement>('[data-action]')) {
@@ -144,7 +168,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>('[data-action]
 }
 panels.forEach(({ button }, i) => button.addEventListener('click', () => togglePanel(i)))
 
-const KEYS: Record<string, () => void> = {
+const KEYS: Record<string, () => unknown> = {
   ArrowRight: actions.next,
   ArrowDown: actions.next,
   PageDown: actions.next,
@@ -157,7 +181,7 @@ const KEYS: Record<string, () => void> = {
   '+': actions['zoom-in'],
   '=': actions['zoom-in'],
   '-': actions['zoom-out'],
-  '0': () => stage.resetView(),
+  '0': () => stage.rig.reset(),
   o: actions.open,
   f: actions.fullscreen,
   s: () => togglePanel(0),
@@ -193,7 +217,7 @@ async function addTracks(files: File[]): Promise<void> {
   for (const file of files) {
     try {
       const { id, name } = await audio.addFile(file)
-      mixer.add({ id, kind: 'music', volume: 0.6 })
+      mixer.add({ id, kind: 'music', volume: 0.6, own: true })
       soundPanel.addFileRow(id, name)
       mixer.toggle(id, true)
     } catch {
@@ -261,13 +285,17 @@ function showPosition(): void {
   viewButton.setAttribute('aria-label', other)
   setIcon($<SVGElement>('svg', viewButton), reader.view === 'single' ? 'spread' : 'single')
   canvas.setAttribute('aria-label', visible.length ? `${source.title}, página ${range} de ${total}` : `${source.title}, livro fechado`)
-  if (reader.page !== null) rememberPage(source.id, reader.page)
+  if (reader.page !== null) remember(source.id, { page: reader.page, rotation: reader.rotation })
 }
 
 /* Painéis e espaço da tela */
 function togglePanel(index: number): void {
+  // Na abertura a janela da frente ocupa o lugar deles.
+  if (index >= 0 && !document.body.classList.contains('reading')) return
+  const seen = presence.popupShown
+  if (index >= 0) presence.showAll()
   panels.forEach(({ panel, button }, i) => {
-    const open = i === index && panel.hidden
+    const open = i === index && (panel.hidden || !seen)
     panel.hidden = !open
     button.setAttribute('aria-expanded', String(open))
   })
@@ -285,17 +313,20 @@ function layout(): void {
   } else {
     // O livro para acima da barra de páginas, que cobriria as últimas linhas.
     inset.bottom = $('#pager').offsetHeight
-    if (open && narrow) inset.bottom = open.offsetHeight
-    else if (open) inset.right = open.offsetWidth + 20
+    // Com o mouse o painel é um popup passageiro, e o livro fica onde está.
+    if (open && isTouch()) {
+      if (narrow) inset.bottom = open.offsetHeight
+      else inset.right = open.offsetWidth + 20
+    }
   }
-  stage.setInset(inset)
+  stage.inset = inset
   document.documentElement.style.setProperty('--shift', `${-inset.right / 2}px`)
   document.documentElement.style.setProperty('--taken', `${inset.right}px`)
 }
-addEventListener('resize', () => {
+stage.onResize = () => {
   layout()
   reader.refresh()
-})
+}
 
 /* Preferências */
 function change(partial: Partial<Settings>): void {
@@ -304,27 +335,28 @@ function change(partial: Partial<Settings>): void {
   applySettings()
   if (partial.view) {
     reader.setView(partial.view)
-    roomPanel.setView(partial.view)
+    roomPanel.selectView(partial.view)
   }
   if (partial.binding) reader.setBinding(partial.binding)
 }
 
 function applySettings(): void {
-  stage.setHour(settings.hour)
+  stage.hour = settings.hour
+  stage.quality = settings.quality
   stage.lamp = settings.lamp
   stage.still = settings.still
-  stage.paper = PAPERS[settings.paper]
-  roomPanel.setLamp(settings.lamp ?? HOURS[settings.hour].lamp, settings.lamp === null)
+  stage.paper = PAPERS[settings.paper].color
+  roomPanel.showLamp(settings.lamp ?? HOURS[settings.hour].lamp, settings.lamp === null)
 }
 
 function showWeather(): void {
-  const weather = { rain: 0, storm: 0, waves: 0, birds: 0, wind: 0, fire: 0, crickets: 0, music: 0 } satisfies Weather
+  const weather: Weather = { ...CALM }
   for (const { id, weather: kind } of SOUNDS) {
     const { on, volume, character } = mixer.channel(id)
     if (on && kind) weather[kind] = 0.3 + 0.35 * volume + 0.35 * character
   }
   weather.music = mixer.ids('music').some((id) => mixer.channel(id).on) ? 1 : 0
-  stage.setWeather(weather)
+  stage.weather = weather
   setIcon($<SVGElement>('#sounds-button svg'), mixer.silenced ? 'mute' : 'sound')
 }
 
@@ -336,18 +368,6 @@ const unlock = () => {
 }
 for (const type of ['pointerup', 'keydown']) addEventListener(type, () => audio.running || unlock(), { capture: true })
 mixer.subscribe(() => audio.running || unlock())
-
-/* As barras se recolhem enquanto a pessoa lê */
-let idle = 0
-function stir(): void {
-  document.body.classList.remove('idle')
-  clearTimeout(idle)
-  idle = window.setTimeout(() => {
-    const busy = panels.some(({ panel }) => !panel.hidden) || document.activeElement?.closest('.chrome, dialog')
-    if (!busy && document.body.classList.contains('reading')) document.body.classList.add('idle')
-  }, IDLE_AFTER)
-}
-for (const type of ['pointermove', 'pointerdown', 'keydown', 'focusin']) addEventListener(type, stir)
 
 let noticeTimer = 0
 function notify(text: string, { error = false, sticky = false } = {}): void {

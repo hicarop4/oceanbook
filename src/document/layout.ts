@@ -13,6 +13,8 @@ export interface Rect extends Size {
 /** `side`: lombada vertical, páginas lado a lado. `top`: lombada horizontal, como um calendário. */
 export type Binding = 'side' | 'top'
 export type BindingChoice = 'auto' | Binding
+/** Lado da lombada em que uma página fica; com ela no topo, `left` é a de cima. */
+export type Side = 'left' | 'right'
 
 export interface BookPlan {
   binding: Binding
@@ -20,7 +22,8 @@ export interface BookPlan {
   pageAspect: number
   /** Medidas da folha em relação à lombada, em unidades da cena. */
   leaf: { reach: number; spine: number }
-  /** Tamanho do livro aberto como o leitor o vê, em unidades da cena. */
+  /** Tamanho de uma página e do livro aberto como o leitor os vê, em unidades da cena. */
+  page: Size
   spread: Size
 }
 
@@ -38,13 +41,10 @@ export function planBook(pages: Size[], choice: BindingChoice = 'auto'): BookPla
   const shape: Size =
     binding === 'side' ? { width: pageAspect * 2, height: 1 } : { width: pageAspect, height: 2 }
   const scale = Math.min(FRAME.width / shape.width, FRAME.height / shape.height)
+  const page = { width: pageAspect * scale, height: scale }
   const spread = { width: shape.width * scale, height: shape.height * scale }
-
-  const leaf =
-    binding === 'side'
-      ? { reach: spread.width / 2, spine: spread.height }
-      : { reach: spread.height / 2, spine: spread.width }
-  return { binding, pageAspect, leaf, spread }
+  const leaf = binding === 'side' ? { reach: page.width, spine: page.height } : { reach: page.height, spine: page.width }
+  return { binding, pageAspect, leaf, page, spread }
 }
 
 /** Retângulo (0..1) que a página ocupa na folha, inteira e centralizada. */

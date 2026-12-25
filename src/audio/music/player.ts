@@ -7,7 +7,7 @@ import type { Score } from './score'
 export interface Sound {
   /** Corte de agudos da fita, em Hz. */
   warmth: number
-  /** Oscilação de rotação, 0 (firme) a 1 (fita gasta). */
+  /** Oscilação de rotação: 0 é firme, 1 é uma fita gasta e acima disso ela já cambaleia. */
   wobble: number
   /** Chiado e estalos de disco. */
   dust: number

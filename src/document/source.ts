@@ -38,6 +38,5 @@ export function rotated(source: BookSource, quarterTurns: number): BookSource {
       ctx.drawImage(sheet, -upright.width / 2, -upright.height / 2, upright.width, upright.height)
       ctx.restore()
     },
-    close: () => source.close(),
   }
 }

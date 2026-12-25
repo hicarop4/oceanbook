@@ -55,10 +55,6 @@ export class PageTextures {
     void this.work()
   }
 
-  get ready(): boolean {
-    return this.wanted.slice(0, 2).every((p) => this.entries.has(p) || this.failed.has(p))
-  }
-
   dispose(): void {
     this.closed = true
     this.job?.abort.abort()

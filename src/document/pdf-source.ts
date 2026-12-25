@@ -2,6 +2,7 @@ import { getDocument, GlobalWorkerOptions, PasswordResponses, PDFWorker, type PD
 // Embutidos como workers clássicos: páginas abertas do disco recusam workers em módulo.
 import Renderer from 'pdfjs-dist/build/pdf.renderer.min.mjs?worker&inline'
 import Parser from 'pdfjs-dist/build/pdf.worker.min.mjs?worker&inline'
+import { fromBase64 } from '../bytes'
 import type { Rect, Size } from './layout'
 import type { BookSource } from './source'
 
@@ -20,7 +21,7 @@ class EmbeddedData {
   async fetch({ filename }: { kind: string; filename: string }): Promise<Uint8Array> {
     const embedded = byName.get(filename)
     if (embedded === undefined) throw new Error(`Recurso não incluído: ${filename}`)
-    return Uint8Array.from(atob(embedded), (c) => c.charCodeAt(0))
+    return fromBase64(embedded)
   }
 }
 
@@ -94,11 +95,16 @@ export async function openPdf(file: File, options: OpenOptions): Promise<BookSou
   let measured = 0
   const formats = await Promise.all(
     samples.map(async (page) => {
-      const format = await size(page)
+      // Uma página estragada fica em branco no livro, mas não impede a leitura das outras.
+      const format = await size(page).catch(() => null)
       options.onProgress?.(++measured / samples.length)
       return format
     }),
-  )
+  ).then((all) => all.filter((format) => format !== null))
+  if (!formats.length) {
+    close()
+    throw new OpenError('invalid')
+  }
   const info = await readInfo(pdf)
 
   return {

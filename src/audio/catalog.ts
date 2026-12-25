@@ -17,13 +17,13 @@ export interface SoundDef extends ChannelDef {
 }
 
 export const SOUNDS: SoundDef[] = [
-  { id: 'chuva', kind: 'ambience', name: 'Chuva', volume: 0.6, character: 0.4, make: rain, trim: 2, weather: 'rain', range: ['Garoa', 'Temporal'] },
-  { id: 'trovoada', kind: 'ambience', name: 'Trovoada', volume: 0.6, character: 0.45, make: storm, trim: 2, weather: 'storm', range: ['Rara', 'Frequente'] },
-  { id: 'ondas', kind: 'ambience', name: 'Ondas do mar', volume: 0.6, character: 0.4, make: waves, trim: 1.8, weather: 'waves', range: ['Mar calmo', 'Ressaca'] },
-  { id: 'passaros', kind: 'ambience', name: 'Pássaros', volume: 0.5, character: 0.45, make: birds, trim: 1.6, weather: 'birds', range: ['Poucos', 'Revoada'] },
-  { id: 'vento', kind: 'ambience', name: 'Vento', volume: 0.5, character: 0.35, make: wind, trim: 1.6, weather: 'wind', range: ['Brisa', 'Ventania'] },
-  { id: 'lareira', kind: 'ambience', name: 'Lareira', volume: 0.55, character: 0.45, make: fire, trim: 1.45, weather: 'fire', range: ['Brasa', 'Fogo alto'] },
-  { id: 'grilos', kind: 'ambience', name: 'Grilos', volume: 0.45, character: 0.5, make: crickets, trim: 3.1, weather: 'crickets', range: ['Um só', 'Muitos'] },
+  { id: 'chuva', kind: 'ambience', name: 'Chuva', volume: 0.6, character: 0.4, make: rain, trim: 2.45, weather: 'rain', range: ['Garoa', 'Temporal'] },
+  { id: 'trovoada', kind: 'ambience', name: 'Trovoada', volume: 0.6, character: 0.45, make: storm, trim: 1.4, weather: 'storm', range: ['Rara', 'Frequente'] },
+  { id: 'ondas', kind: 'ambience', name: 'Ondas do mar', volume: 0.6, character: 0.4, make: waves, trim: 2, weather: 'waves', range: ['Mar calmo', 'Ressaca'] },
+  { id: 'passaros', kind: 'ambience', name: 'Pássaros', volume: 0.5, character: 0.45, make: birds, trim: 2.1, weather: 'birds', range: ['Poucos', 'Revoada'] },
+  { id: 'vento', kind: 'ambience', name: 'Vento', volume: 0.5, character: 0.35, make: wind, trim: 2.35, weather: 'wind', range: ['Brisa', 'Ventania'] },
+  { id: 'lareira', kind: 'ambience', name: 'Lareira', volume: 0.55, character: 0.45, make: fire, trim: 2.5, weather: 'fire', range: ['Brasa', 'Fogo alto'] },
+  { id: 'grilos', kind: 'ambience', name: 'Grilos', volume: 0.45, character: 0.5, make: crickets, trim: 1.9, weather: 'crickets', range: ['Um só', 'Muitos'] },
 
   { id: 'lofi-tarde', kind: 'music', name: 'Lo-fi da tarde', volume: 0.6, trim: 1.28, make: musicVoice(lofiAfternoon, { warmth: 3400, wobble: 1, dust: 1, room: { seconds: 1.4, wet: 0.35 } }) },
   { id: 'lofi-madrugada', kind: 'music', name: 'Lo-fi da madrugada', volume: 0.6, trim: 1.25, make: musicVoice(lofiNight, { warmth: 2600, wobble: 1.3, dust: 0.8, room: { seconds: 2.4, wet: 0.55 } }) },
@@ -32,4 +32,4 @@ export const SOUNDS: SoundDef[] = [
 ]
 
 /** Som das folhas e da capa. */
-export const PAPER: ChannelDef & { name: string } = { id: 'folhas', kind: 'effect', name: 'Virar de página', volume: 0.55, on: true }
+export const PAGE_TURN: ChannelDef & { name: string } = { id: 'folhas', kind: 'effect', name: 'Virar de página', volume: 0.55, on: true }

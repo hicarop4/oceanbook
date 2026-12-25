@@ -1,5 +1,5 @@
 import { Book } from './book/book'
-import { planBook, type BindingChoice, type BookPlan } from './document/layout'
+import { planBook, type BindingChoice, type BookPlan, type Side } from './document/layout'
 import { CLOSED, isClosed, lastTurn, pagesAt, positionOf, step, type Position, type View } from './document/pagination'
 import { rotated, type BookSource } from './document/source'
 import type { Stage } from './scene/stage'
@@ -62,6 +62,18 @@ export class Reader {
     return this.view === 'single' ? this.position.page === this.total : this.position.turned >= lastTurn(this.total)
   }
 
+  /** De que lado da lombada está a página atual, quando só uma aparece; o par inteiro, se não. */
+  get side(): Side | 'both' {
+    const { page } = this.position
+    if (this.view === 'spread' || page === null) return 'both'
+    return page % 2 ? 'right' : 'left'
+  }
+
+  /** Quartos de volta dados às páginas. */
+  get rotation(): number {
+    return this.turns
+  }
+
   get view(): View {
     return this.viewChoice === 'auto' ? this.fittingView : this.viewChoice
   }
@@ -79,10 +91,10 @@ export class Reader {
     return other === this.fittingView ? 'auto' : other
   }
 
-  open(source: BookSource, page: number | null): void {
+  open(source: BookSource, page: number | null, rotation = 0): void {
     this.original?.close()
     this.original = source
-    this.turns = 0
+    this.turns = rotation
     this.position = CLOSED
     this.rebuild()
     if (page !== null) this.goTo(page)
@@ -140,14 +152,13 @@ export class Reader {
   }
 
   private frame(): void {
-    const { page } = this.position
-    this.stage.setSide(this.view === 'spread' || page === null ? 'both' : page % 2 ? 'right' : 'left')
+    this.stage.setSide(this.side)
   }
 
   private rebuild(): void {
     if (!this.original) return
     const source = rotated(this.original, this.turns)
-    this.book = new Book(this.stage.renderer, source, planBook(source.formats, this.bindingChoice), {
+    this.book = new Book(this.stage.renderer, this.stage.surfaces, source, planBook(source.formats, this.bindingChoice), {
       onTurn: this.events.onTurn,
       onCover: this.events.onCover,
       onDragged: (turned) => this.landed(turned),

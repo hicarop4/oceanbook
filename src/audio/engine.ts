@@ -1,13 +1,12 @@
-import type { SoundDef } from './catalog'
+import { PAGE_TURN, type SoundDef } from './catalog'
 import type { Mixer } from './mixer'
 import { chain, gain } from './noise'
-import { coverMove, pageTurn } from './paper'
+import { PaperSounds } from './paper'
 import type { Voice, VoiceCues } from './voice'
 
 /** Quanto o som é programado à frente; cobre a lentidão dos relógios em abas de fundo. */
 const AHEAD = 1.8
 const FADE = 0.12
-const PAPER_ID = 'folhas'
 
 interface Strip {
   gain: GainNode
@@ -16,7 +15,6 @@ interface Strip {
 }
 
 interface OwnTrack {
-  name: string
   element: HTMLAudioElement
   url: string
 }
@@ -28,6 +26,7 @@ export class AudioEngine {
   private readonly strips = new Map<string, Strip>()
   private readonly tracks = new Map<string, OwnTrack>()
   private paper: GainNode | null = null
+  private sheets: PaperSounds | null = null
 
   constructor(
     private readonly mixer: Mixer,
@@ -55,19 +54,21 @@ export class AudioEngine {
       limiter.attack.value = 0.004
       limiter.release.value = 0.22
       chain(this.master, limiter, ctx.destination)
-      this.paper = gain(ctx, this.mixer.gain(PAPER_ID))
+      this.paper = gain(ctx, this.mixer.gain(PAGE_TURN.id))
       this.paper.connect(this.master)
+      this.sheets = new PaperSounds(ctx, this.paper)
     }
     if (this.ctx.state === 'suspended') await this.ctx.resume()
     this.syncAll()
+    for (const { voice } of this.strips.values()) voice.wake?.()
   }
 
   turnPage(effort: number): void {
-    if (this.running && this.mixer.gain(PAPER_ID) > 0) pageTurn(this.ctx!, this.paper!, effort)
+    if (this.running && this.mixer.gain(PAGE_TURN.id) > 0) this.sheets!.turn(effort)
   }
 
   moveCover(opening: boolean): void {
-    if (this.running && this.mixer.gain(PAPER_ID) > 0) coverMove(this.ctx!, this.paper!, opening)
+    if (this.running && this.mixer.gain(PAGE_TURN.id) > 0) this.sheets!.cover(opening)
   }
 
   /** Inclui um arquivo de áudio do leitor como mais uma fonte. Devolve o id da fonte. */
@@ -77,9 +78,9 @@ export class AudioEngine {
     element.loop = true
     return new Promise((resolve, reject) => {
       element.addEventListener('canplay', () => {
-        const id = `arquivo-${crypto.randomUUID()}`
+        const id = crypto.randomUUID()
         const name = file.name.replace(/\.[^.]+$/, '')
-        this.tracks.set(id, { name, element, url })
+        this.tracks.set(id, { element, url })
         resolve({ id, name })
       }, { once: true })
       element.addEventListener('error', () => {
@@ -92,10 +93,8 @@ export class AudioEngine {
   removeFile(id: string): void {
     const track = this.tracks.get(id)
     if (!track) return
-    this.close(id)
-    track.element.pause()
-    URL.revokeObjectURL(track.url)
     this.tracks.delete(id)
+    this.close(id, () => URL.revokeObjectURL(track.url))
   }
 
   private syncAll(): void {
@@ -107,7 +106,7 @@ export class AudioEngine {
   private sync(id: string): void {
     if (!this.ctx) return
     const now = this.ctx.currentTime
-    if (id === PAPER_ID) return void this.paper!.gain.setTargetAtTime(this.mixer.gain(id), now, FADE)
+    if (id === PAGE_TURN.id) return void this.paper!.gain.setTargetAtTime(this.mixer.gain(id), now, FADE)
     const known = this.mixer.ids().includes(id)
     const level = known ? this.mixer.gain(id) : 0
     if (level === 0) return this.close(id)
@@ -132,14 +131,15 @@ export class AudioEngine {
   }
 
   /** Some aos poucos e só então encerra, sem estalo. */
-  private close(id: string): void {
+  private close(id: string, after?: () => void): void {
     const strip = this.strips.get(id)
-    if (!strip || !this.ctx) return
+    if (!strip || !this.ctx) return after?.()
     this.strips.delete(id)
     strip.gain.gain.setTargetAtTime(0, this.ctx.currentTime, FADE)
     setTimeout(() => {
       strip.voice.stop()
       strip.gain.disconnect()
+      after?.()
     }, FADE * 7000)
   }
 
@@ -157,7 +157,11 @@ export class AudioEngine {
     element.currentTime = track.element.currentTime
     track.element = element
     this.ctx!.createMediaElementSource(element).connect(out)
-    void element.play().catch(() => undefined)
-    return { stop: () => element.pause() }
+    const wake = () => {
+      // Um arquivo solto na página não conta como gesto: o navegador pode barrar até o primeiro clique.
+      if (element.paused) void element.play().catch(() => undefined)
+    }
+    wake()
+    return { wake, stop: () => element.pause() }
   }
 }

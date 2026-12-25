@@ -1,5 +1,6 @@
-import { PAPER, SOUNDS, type SoundDef } from '../audio/catalog'
+import { PAGE_TURN, SOUNDS, type SoundDef } from '../audio/catalog'
 import type { Mixer } from '../audio/mixer'
+import { RECORDING_CREDITS } from '../audio/recordings'
 import type { Hour } from '../scene/daylight'
 import { el, setSlider, slider } from './dom'
 import { icon } from './icons'
@@ -65,7 +66,8 @@ export class SoundPanel {
       add,
       el('p', { className: 'hint', textContent: 'MP3, WAV, OGG e outros. Os arquivos valem até você fechar a página.' }),
       el('h2', { textContent: 'Livro' }),
-      this.row(PAPER),
+      this.row(PAGE_TURN),
+      el('p', { className: 'hint credits', textContent: RECORDING_CREDITS }),
     )
     mixer.subscribe((id) => {
       if (id === null) this.refresh()

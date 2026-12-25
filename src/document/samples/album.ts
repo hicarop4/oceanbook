@@ -1,6 +1,7 @@
 import { between, seeded } from '../../random'
 import type { BookSource } from '../source'
-import { canvasBook, SERIF } from './canvas-book'
+import { SERIF } from '../../fonts'
+import { canvasBook } from './canvas-book'
 
 interface Plate {
   title: string

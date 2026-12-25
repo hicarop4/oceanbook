@@ -2,7 +2,7 @@ import { seeded } from '../../random'
 import { cached, chain, filter, gain, noiseBuffer } from '../noise'
 import type { Instrument } from './score'
 
-export const hertz = (midi: number) => 440 * 2 ** ((midi - 69) / 12)
+const hertz = (midi: number) => 440 * 2 ** ((midi - 69) / 12)
 
 /** Entradas da mesa em que os instrumentos tocam. */
 export interface Desk {

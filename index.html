@@ -27,11 +27,6 @@
     <header id="top" class="chrome">
       <button class="tool" data-action="open" title="Abrir PDF (O)"><svg data-icon="open"></svg><span>Abrir PDF</span></button>
       <p id="doc"><strong id="doc-title"></strong><span id="doc-author"></span></p>
-      <div class="tools">
-        <button class="tool" id="sounds-button" aria-expanded="false" aria-controls="sounds" title="Sons (S)"><svg data-icon="sound"></svg><span>Sons</span></button>
-        <button class="tool" id="room-button" aria-expanded="false" aria-controls="room" title="Ambiente (A)"><svg data-icon="lamp"></svg><span>Ambiente</span></button>
-        <button class="tool icon-only" data-action="fullscreen" aria-label="Tela cheia" title="Tela cheia (F)"><svg data-icon="fullscreen"></svg></button>
-      </div>
     </header>
 
     <nav id="pager" class="chrome" aria-label="Páginas">
@@ -45,8 +40,15 @@
       <button class="tool icon-only zoom" data-action="zoom-in" aria-label="Aproximar" title="Aproximar (+)"><svg data-icon="plus"></svg></button>
     </nav>
 
-    <aside id="sounds" class="panel" aria-label="Sons" hidden></aside>
-    <aside id="room" class="panel" aria-label="Ambiente" hidden></aside>
+    <div id="popup" class="chrome">
+      <aside id="sounds" class="panel" aria-label="Sons" hidden></aside>
+      <aside id="room" class="panel" aria-label="Ambiente" hidden></aside>
+      <div class="tools" role="group" aria-label="Sons, ambiente e tela">
+        <button class="tool" id="sounds-button" aria-expanded="false" aria-controls="sounds" title="Sons (S)"><svg data-icon="sound"></svg><span>Sons</span></button>
+        <button class="tool" id="room-button" aria-expanded="false" aria-controls="room" title="Ambiente (A)"><svg data-icon="lamp"></svg><span>Ambiente</span></button>
+        <button class="tool" data-action="fullscreen" title="Tela cheia (F)"><svg data-icon="fullscreen"></svg><span>Tela cheia</span></button>
+      </div>
+    </div>
 
     <button id="wake" class="chrome" hidden><svg data-icon="sound"></svg><span>Tocar os sons da última visita</span></button>
     <div id="notice" role="status" aria-live="polite"></div>

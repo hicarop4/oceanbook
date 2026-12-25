@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import type { CurlPoint } from './curl'
-import { seeded } from '../random'
+import type { Surface } from '../scene/surfaces'
 
 /** O miolo de um lado do livro: topo, corte lateral, cabeça e pé, com as linhas das folhas. */
 export class PageBlock {
@@ -30,7 +30,7 @@ export class PageBlock {
     index.push(edge, edge + 1, edge + 2, edge + 2, edge + 1, edge + 3)
     const geometry = new THREE.BufferGeometry()
     geometry.setAttribute('position', this.position)
-    geometry.setAttribute('uv', this.uv)
+    geometry.setAttribute('uv1', this.uv)
     geometry.setIndex(index)
     this.mesh = new THREE.Mesh(geometry, material)
     this.mesh.castShadow = this.mesh.receiveShadow = true
@@ -42,6 +42,7 @@ export class PageBlock {
     this.mesh.visible = thickness > 0.002
     if (!this.mesh.visible) return
     const half = this.spine / 2
+    // Cada repetição da textura tem 96 folhas.
     const lines = thickness * 9
     const top = 0.0025
     let k = 0
@@ -81,22 +82,6 @@ export class PageBlock {
   }
 }
 
-export function blockMaterial(): THREE.MeshStandardMaterial {
-  const canvas = document.createElement('canvas')
-  canvas.width = 64
-  canvas.height = 256
-  const ctx = canvas.getContext('2d')!
-  const random = seeded(11)
-  ctx.fillStyle = '#efe9da'
-  ctx.fillRect(0, 0, 64, 256)
-  for (let y = 0; y < 256; y += 2) {
-    const shade = 176 + random() * 70
-    ctx.fillStyle = `rgba(${shade}, ${shade - 7}, ${shade - 22}, ${0.35 + random() * 0.55})`
-    ctx.fillRect(0, y, 64, 1 + random())
-  }
-  const map = new THREE.CanvasTexture(canvas)
-  map.wrapS = map.wrapT = THREE.RepeatWrapping
-  map.colorSpace = THREE.SRGBColorSpace
-  map.anisotropy = 8
-  return new THREE.MeshStandardMaterial({ map, roughness: 0.94, side: THREE.DoubleSide, envMapIntensity: 0.5 })
+export function blockMaterial(sheets: Surface): THREE.MeshStandardMaterial {
+  return new THREE.MeshStandardMaterial({ ...sheets, side: THREE.DoubleSide, envMapIntensity: 0.5 })
 }

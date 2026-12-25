@@ -75,6 +75,22 @@ describe('Mixer', () => {
     expect(mixer.channel('folha').on).toBe(true)
   })
 
+  it('um clima sem música deixa tocando o arquivo do leitor; um com música o substitui', () => {
+    const mixer = new Mixer(CHANNELS)
+    mixer.add({ id: 'minha', kind: 'music', volume: 0.5, own: true })
+    mixer.toggle('minha', true)
+    mixer.apply({ chuva: 0.8 })
+    expect(mixer.channel('minha').on).toBe(true)
+    mixer.apply({ chuva: 0.8, lofi: 0.5 })
+    expect(mixer.channel('minha').on).toBe(false)
+  })
+
+  it('não guarda os arquivos do leitor para a próxima visita', () => {
+    const mixer = new Mixer(CHANNELS)
+    mixer.add({ id: 'minha', kind: 'music', volume: 0.5, own: true })
+    expect(Object.keys(mixer.snapshot().channels)).toEqual(['chuva', 'ondas', 'lofi'])
+  })
+
   it('aceita e remove músicas do leitor', () => {
     const mixer = new Mixer(CHANNELS)
     mixer.add({ id: 'minha', kind: 'music', volume: 0.5 })

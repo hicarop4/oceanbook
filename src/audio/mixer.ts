@@ -8,6 +8,8 @@ export interface ChannelDef {
   volume: number
   on?: boolean
   character?: number
+  /** Arquivo do leitor: vale só nesta visita. */
+  own?: boolean
 }
 
 export interface ChannelState {
@@ -28,6 +30,7 @@ export type MixerListener = (id: string | null) => void
 
 interface Channel extends ChannelState {
   kind: ChannelKind
+  own: boolean
   /** Volume que volta quando uma fonte zerada é religada. */
   audible: number
 }
@@ -103,10 +106,14 @@ export class Mixer {
     this.notify(null)
   }
 
-  /** Liga as fontes do clima nos volumes dados e desliga as demais, menos os efeitos do livro. */
+  /**
+   * Liga as fontes do clima nos volumes dados e desliga as demais. Ficam como estão os efeitos do
+   * livro e, se o clima não traz música, os arquivos do leitor.
+   */
   apply(levels: Record<string, number>): void {
+    const bringsMusic = this.ids('music').some((id) => id in levels)
     for (const [id, channel] of this.channels) {
-      if (channel.kind === 'effect') continue
+      if (channel.kind === 'effect' || (channel.own && !bringsMusic)) continue
       const level = levels[id]
       channel.on = level !== undefined
       if (level !== undefined) channel.volume = channel.audible = clamp(level)
@@ -125,15 +132,16 @@ export class Mixer {
     this.notify(null)
   }
 
-  subscribe(listener: MixerListener): () => void {
+  subscribe(listener: MixerListener): void {
     this.listeners.add(listener)
-    return () => this.listeners.delete(listener)
   }
 
+  /** O que vale a pena lembrar para a próxima visita. */
   snapshot(): MixerSnapshot {
+    const lasting = [...this.channels].filter(([, channel]) => !channel.own)
     return {
       master: this.masterVolume,
-      channels: Object.fromEntries(this.ids().map((id) => [id, this.channel(id)])),
+      channels: Object.fromEntries(lasting.map(([id]) => [id, this.channel(id)])),
     }
   }
 
@@ -142,6 +150,7 @@ export class Mixer {
     const volume = isLevel(s.volume) ? s.volume : def.volume
     this.channels.set(def.id, {
       kind: def.kind,
+      own: def.own ?? false,
       on: typeof s.on === 'boolean' ? s.on : (def.on ?? false),
       volume,
       character: isLevel(s.character) ? s.character : (def.character ?? 0.5),

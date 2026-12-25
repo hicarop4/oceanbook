@@ -1,9 +1,11 @@
-/** Contrato de uma fonte sonora sintetizada. */
+/** Contrato de uma fonte sonora: gravação, música gerada ou arquivo do leitor. */
 export interface Voice {
   /** Programa tudo o que deve soar até `until`, em segundos do contexto. */
   schedule?(until: number): void
   /** Ajuste próprio do som, 0..1. */
   tune?(character: number): void
+  /** Tenta de novo o que o navegador barrou antes do primeiro gesto. */
+  wake?(): void
   /** Encerra as fontes contínuas. */
   stop(): void
 }

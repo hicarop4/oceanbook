@@ -6,28 +6,40 @@ sons que você liga.
 
 ## Usar
 
-Abra `dist/index.html` com dois cliques. É um arquivo só, sem servidor e sem internet. O PDF
-é lido no próprio navegador e não sai do computador.
+Abra <https://hicarop4.github.io/livro-na-janela/>. O PDF é lido no próprio navegador e não sai
+do computador.
+
+Para usar sem internet, rode `npm run build` e abra `dist/index.html` com dois cliques: é um
+arquivo só, sem servidor.
 
 | Para | Mouse e toque | Teclado |
 | --- | --- | --- |
 | Virar a página | Clique na folha ou puxe a borda | Setas, espaço, Page Up/Down |
 | Aproximar | Roda do mouse ou pinça; arraste para mover | `+`, `-`, `0` volta ao normal |
 | Ir para uma página | Barra ou número da página | `Home`, `End` |
-| Painéis | Botões Sons e Ambiente | `S`, `A`, `Esc` fecha |
+| Painéis | Leve o mouse à direita da tela e escolha Sons ou Ambiente | `S`, `A`, `Esc` fecha |
 | Silenciar tudo | Botão no painel de sons | `M` |
-| Tela cheia, abrir PDF | Botões no topo | `F`, `O` |
+| Tela cheia | Mouse à direita da tela | `F` |
+| Abrir PDF | Botão no topo, ou solte o arquivo na janela | `O` |
+
+Com o mouse parado por 3 segundos, a interface some. Ao mexer, voltam as barras de baixo e do topo;
+sons, ambiente e tela cheia só aparecem com o mouse na direita. Em telas de toque, tudo volta com um
+toque.
 
 **Formatos.** PDFs em pé e quadrados abrem com a lombada na lateral. PDFs na horizontal abrem
 com a lombada no topo e viram para cima, como um calendário. Documentos com tamanhos
 misturados seguem o formato mais comum, e as demais páginas entram inteiras, sem corte. No
 painel Ambiente dá para trocar a encadernação, girar as páginas em 90° e ver uma ou duas por vez.
 
-**Sons.** Cada fonte tem liga/desliga, volume e ajuste próprios (garoa a temporal, mar calmo a
-ressaca): chuva, trovoada, ondas, pássaros, vento, lareira, grilos, duas faixas lo-fi, piano e
-violão de bossa. Dá para somar seus próprios arquivos de áudio, cada um com o seu volume. Todos
-os sons são sintetizados na hora, então nada se repete em ciclo curto e não há arquivos com
-direitos autorais.
+**Sons.** Cada fonte tem liga/desliga e volume próprios: chuva, trovoada, ondas, pássaros, vento,
+lareira, grilos, duas faixas lo-fi, piano e violão de bossa. Os sons de ambiente são gravações
+reais e têm ainda um ajuste só deles (garoa a temporal, mar calmo a ressaca). As músicas são
+tocadas na hora pelo próprio leitor, sem arquivos. Dá para somar seus arquivos de áudio, cada um
+com o seu volume.
+
+**Imagem.** Começa sempre na qualidade máxima. Se o aparelho não mantiver o movimento fluido, o
+leitor reduz sombras, reflexos e resolução aos poucos, e tenta subir de novo quando sobra folga. No
+painel Ambiente dá para fixar em Máxima ou Leve.
 
 O navegador guarda, só nele, a última página de cada documento, o mixer e as preferências.
 
@@ -42,15 +54,28 @@ npm run build      # gera dist/index.html
 ```
 
 `python scripts/make_samples.py` recria os PDFs de teste em `tests/pdfs` (precisa de
-`reportlab` e `pymupdf`).
+`reportlab` e `pymupdf`). `python scripts/make_recordings.py <pasta>` baixa e prepara de novo as
+gravações (precisa de `ffmpeg`, `numpy` e `scipy`).
 
 | Pasta | O que tem |
 | --- | --- |
 | `src/document` | Formato e paginação do livro, leitura do PDF, exemplos |
 | `src/book` | Folha, curva, capa, miolo e o movimento das páginas |
-| `src/scene` | Câmera, luz, quarto, vista da janela e clima |
+| `src/scene` | Câmera, luz, materiais, quarto, vista da janela, clima e níveis de qualidade |
 | `src/audio` | Mixer, motor de áudio, sons e músicas |
-| `src/ui` | Painéis, gestos e ícones |
+| `src/ui` | Painéis, popup, gestos e ícones |
+
+## Créditos
+
+| Gravação | Autor e origem | Licença |
+| --- | --- | --- |
+| Chuva, mar, vento, pássaros, fogo, grilos, folhas, capa e um trovão distante | Joseph Sardin, [BigSoundBank](https://bigsoundbank.com) | CC0 |
+| Trovão próximo ("Nosferatu thunderclap") | Richard Humphries, [Freesound 2525](https://freesound.org/people/RHumphries/sounds/2525/), via Wikimedia Commons | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Demais trovões ("rbh thunder storm") | Richard Humphries, [Freesound 2523](https://freesound.org/people/RHumphries/sounds/2523/), via Wikimedia Commons | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
+
+As gravações foram cortadas, limpas e niveladas. O número de cada original está em
+`scripts/make_recordings.py`. O texto de exemplo é *Dom Casmurro*, de Machado de Assis, em domínio
+público.
 
 Usa [three.js](https://threejs.org) (MIT), [pdf.js](https://mozilla.github.io/pdf.js/) (Apache 2.0)
 e as fontes Literata e Atkinson Hyperlegible Next (OFL).

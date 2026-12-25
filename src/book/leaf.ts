@@ -1,7 +1,7 @@
 import * as THREE from 'three'
-import type { Binding } from '../document/layout'
+import type { Binding, Side } from '../document/layout'
 import { leafProfile, type CurlPoint, type LeafShape } from './curl'
-import { paperMaterial, type PaperLook } from './paper-material'
+import { paperMaterial, type Paper } from './paper-material'
 
 const ALONG = 40
 const ACROSS = 8
@@ -25,24 +25,22 @@ export class Leaf {
   readonly back: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>
   private readonly position: THREE.BufferAttribute
   private readonly normal: THREE.BufferAttribute
+  private readonly spine: number
 
   constructor(
-    private readonly spine: number,
+    { reach, spine }: { reach: number; spine: number },
     binding: Binding,
-    blank: THREE.Texture,
-    look: PaperLook,
+    paper: Paper,
+    loose: boolean,
   ) {
+    this.spine = spine
     const count = (ALONG + 1) * (ACROSS + 1)
     this.position = new THREE.BufferAttribute(new Float32Array(count * 3), 3).setUsage(THREE.DynamicDrawUsage)
     this.normal = new THREE.BufferAttribute(new Float32Array(count * 3), 3).setUsage(THREE.DynamicDrawUsage)
-    this.front = this.sheet(binding, 'right', paperMaterial(blank, look, THREE.FrontSide))
-    this.back = this.sheet(binding, 'left', paperMaterial(blank, look, THREE.BackSide))
+    this.front = this.sheet(binding, 'right', reach, paperMaterial(paper, THREE.FrontSide, loose))
+    this.back = this.sheet(binding, 'left', reach, paperMaterial(paper, THREE.BackSide, loose))
+    this.front.castShadow = this.back.castShadow = loose
     this.group.add(this.front, this.back)
-  }
-
-  set castShadow(on: boolean) {
-    this.front.castShadow = on
-    this.back.castShadow = on
   }
 
   pose(shape: LeafShape, motion: LeafMotion): void {
@@ -92,8 +90,9 @@ export class Leaf {
     }
   }
 
-  private sheet(binding: Binding, side: 'left' | 'right', material: THREE.MeshStandardMaterial) {
+  private sheet(binding: Binding, side: Side, reach: number, material: THREE.MeshStandardMaterial) {
     const uv = new Float32Array((ALONG + 1) * (ACROSS + 1) * 2)
+    const real = new Float32Array((ALONG + 1) * (ACROSS + 1) * 2)
     const spine = new Float32Array((ALONG + 1) * (ACROSS + 1))
     const index: number[] = []
     for (let j = 0, k = 0; j <= ACROSS; j++) {
@@ -101,6 +100,8 @@ export class Leaf {
         const [u, v] = pageUv(binding, side, i / ALONG, j / ACROSS)
         uv[k * 2] = u
         uv[k * 2 + 1] = v
+        real[k * 2] = (i / ALONG) * reach
+        real[k * 2 + 1] = (j / ACROSS) * this.spine
         spine[k] = i / ALONG
         if (i < ALONG && j < ACROSS) {
           const a = k
@@ -113,6 +114,7 @@ export class Leaf {
     geometry.setAttribute('position', this.position)
     geometry.setAttribute('normal', this.normal)
     geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
+    geometry.setAttribute('uv1', new THREE.BufferAttribute(real, 2))
     geometry.setAttribute('spine', new THREE.BufferAttribute(spine, 1))
     geometry.setIndex(index)
     const mesh = new THREE.Mesh(geometry, material)
@@ -127,7 +129,7 @@ export class Leaf {
  * `s` vai da lombada à borda e `t` da cabeça ao pé da lombada. Com encadernação no topo o livro
  * inteiro é girado um quarto de volta, e a imagem gira junto para continuar de pé.
  */
-export function pageUv(binding: Binding, side: 'left' | 'right', s: number, t: number): [number, number] {
+export function pageUv(binding: Binding, side: Side, s: number, t: number): [number, number] {
   if (binding === 'side') return [side === 'right' ? s : 1 - s, 1 - t]
   return [1 - t, side === 'right' ? 1 - s : s]
 }

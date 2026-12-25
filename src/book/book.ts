@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import type { BookPlan } from '../document/layout'
+import type { BookPlan, Side } from '../document/layout'
 import { lastTurn, pagesAt } from '../document/pagination'
 import type { BookSource } from '../document/source'
 import { PageBlock, blockMaterial } from './block'
@@ -8,7 +8,8 @@ import { leafProfile, type LeafShape } from './curl'
 import { Glide } from './glide'
 import { Leaf } from './leaf'
 import { PageTextures } from './page-textures'
-import { paperLook, type PaperLook } from './paper-material'
+import type { Paper } from './paper-material'
+import type { Surfaces } from '../scene/surfaces'
 
 /** Folhas em movimento ao mesmo tempo; saltos maiores levam várias páginas em cada folha. */
 const MAX_FLIGHTS = 7
@@ -18,7 +19,6 @@ const COVER_SECONDS = 1.7
 /** Intervalo entre folhas que viram em sequência. */
 const STAGGER = 0.085
 const LIFT = 0.0028
-const PEEK = 0.05
 /** Quanto a folha precisa andar para, solta, completar a virada. */
 const COMMIT = 0.3
 
@@ -37,6 +37,8 @@ interface Flight {
   leaf: Leaf
   glide: Glide
   grab: number
+  /** Som da folha ainda por fazer, 0..1; toca quando ela sai do lugar. */
+  rustle: number
 }
 
 export interface Focus {
@@ -50,13 +52,13 @@ export interface Focus {
 export class Book {
   /** Já orientado para o leitor: +X à direita, +Z para baixo da página. */
   readonly group = new THREE.Group()
-  readonly look: PaperLook = paperLook()
   private readonly body = new THREE.Group()
   private readonly textures: PageTextures
+  private readonly paper: Paper
   private readonly cover: Cover
   private readonly rightBlock: PageBlock
   private readonly leftBlock: PageBlock
-  private readonly edges = blockMaterial()
+  private readonly edges: THREE.MeshStandardMaterial
   private readonly restLeft: Leaf
   private readonly restRight: Leaf
   private readonly spare: Leaf[] = []
@@ -64,8 +66,7 @@ export class Book {
   private readonly thickness: number
   private readonly leaves: number
   private flights: Flight[] = []
-  private dragged: { flight: Flight; reach: number; side: 'left' | 'right' } | null = null
-  private peeking: Flight | null = null
+  private dragged: { flight: Flight; reach: number; side: Side; goal: number } | null = null
   /** Folhas já assentadas à esquerda. */
   private settled = 0
   private target = -1
@@ -75,6 +76,7 @@ export class Book {
 
   constructor(
     renderer: THREE.WebGLRenderer,
+    surfaces: Surfaces,
     private readonly source: BookSource,
     readonly plan: BookPlan,
     private readonly events: BookEvents,
@@ -83,11 +85,13 @@ export class Book {
     this.leaves = Math.ceil(source.pageCount / 2)
     this.thickness = Math.min(0.24, 0.045 + this.leaves * 0.0014)
     this.textures = new PageTextures(renderer, source, pageAspect)
-    this.cover = new Cover(plan, this.thickness, source)
+    this.paper = { blank: this.textures.blank, fiber: surfaces.get('paper'), tint: { value: new THREE.Color() } }
+    this.cover = new Cover(plan, this.thickness, source, surfaces)
+    this.edges = blockMaterial(surfaces.get('sheets'))
     this.rightBlock = new PageBlock(leaf.spine, 20, this.edges)
     this.leftBlock = new PageBlock(leaf.spine, 20, this.edges)
-    this.restLeft = this.makeLeaf()
-    this.restRight = this.makeLeaf()
+    this.restLeft = this.makeLeaf(false)
+    this.restRight = this.makeLeaf(false)
     this.restLeft.front.visible = false
     this.restRight.back.visible = false
     this.body.add(this.cover.group, this.rightBlock.mesh, this.leftBlock.mesh, this.restLeft.group, this.restRight.group)
@@ -97,12 +101,9 @@ export class Book {
     this.update(0, 0)
   }
 
-  get ready(): boolean {
-    return this.textures.ready
-  }
-
-  get moving(): boolean {
-    return this.flights.length > 0 || !this.open.resting
+  /** Cor do papel escolhida pelo leitor. */
+  set tint(color: THREE.Color) {
+    this.paper.tint.value.copy(color)
   }
 
   /** Tamanho total com a capa aberta, no plano do suporte. */
@@ -113,22 +114,18 @@ export class Book {
   }
 
   /** Região que o leitor quer ver: o livro fechado, o par ou uma única página. */
-  focus(side: 'both' | 'left' | 'right'): Focus {
-    const { spread, binding } = this.plan
+  focus(side: Side | 'both'): Focus {
+    const { page, spread, binding } = this.plan
     const closed = this.target < 0
     const single = closed || side !== 'both'
     const sign = closed || side === 'right' ? 1 : side === 'left' ? -1 : 0
-    if (binding === 'side') {
-      const width = single ? spread.width / 2 : spread.width
-      return { x: closed ? 0 : (sign * spread.width) / 4, y: 0, width, height: spread.height }
-    }
-    const height = single ? spread.height / 2 : spread.height
-    return { x: 0, y: (sign * spread.height) / 4, width: spread.width, height }
+    const { width, height } = single ? page : spread
+    if (binding === 'side') return { x: closed ? 0 : (sign * page.width) / 2, y: 0, width, height }
+    return { x: 0, y: (sign * page.height) / 2, width, height }
   }
 
   /** Vira até que `turned` folhas estejam à esquerda; -1 fecha o livro. */
   turnTo(turned: number, animate = true): void {
-    this.dropPeek()
     this.dragged = null
     const closing = turned < 0
     const wasClosed = this.target < 0
@@ -143,7 +140,7 @@ export class Book {
       for (const flight of this.flights) this.release(flight)
       this.flights = []
       this.settled = page
-      this.open.drive(closing ? 0 : 1, 0)
+      this.open.jump(closing ? 0 : 1)
     } else {
       if (wasClosed && !closing) this.clearAt = this.time + COVER_SECONDS * 0.62
       this.sendTo(page)
@@ -151,57 +148,31 @@ export class Book {
     this.refreshPages()
   }
 
-  /** Levanta de leve a borda da página sob o ponteiro, mostrando que ela vira. */
-  peek(side: 'left' | 'right' | null, grab = 0.8): void {
-    if (this.dragged || this.target < 0) return
-    if (this.peeking) {
-      const lifted = this.peeking.glide.value < 0.5 ? 'right' : 'left'
-      if (lifted === side) {
-        this.peeking.grab += (grab - this.peeking.grab) * 0.2
-        return
-      }
-      this.dropPeek()
-    }
-    if (!side || this.flights.length) return
-    const flight = this.lift(side)
-    if (!flight) return
-    flight.grab = grab
-    flight.glide.aim(side === 'right' ? PEEK : 1 - PEEK, 0.45)
-    this.peeking = flight
-    this.refreshPages()
-  }
-
   /** Começa a virar com a mão. `x` e `grab` vêm de `locate`. */
   beginDrag(x: number, grab: number): boolean {
     if (this.target < 0 || this.open.value < 0.98) return false
+    if (this.flights.length) return false
     const side = x >= 0 ? 'right' : 'left'
-    if (this.peeking && this.peeking.glide.value < 0.5 !== (side === 'right')) this.dropPeek()
-    const held = this.peeking
-    this.peeking = null
-    if (!held && this.flights.length) return false
-    const flight = held ?? this.lift(side)
+    const flight = this.lift(side)
     if (!flight) return false
     flight.grab = grab
-    this.dragged = { flight, reach: Math.max(0.25 * this.plan.leaf.reach, Math.abs(x)), side }
+    flight.rustle = 0.35
+    this.dragged = { flight, reach: Math.max(0.25 * this.plan.leaf.reach, Math.abs(x)), side, goal: flight.glide.value }
     this.refreshPages()
-    this.events.onTurn(0.35)
     return true
   }
 
-  drag(x: number, dt: number): void {
-    if (!this.dragged) return
-    const { flight, reach } = this.dragged
-    const goal = Math.acos(Math.min(1, Math.max(-1, x / reach))) / Math.PI
-    const { glide } = flight
-    glide.drive(glide.value + (goal - glide.value) * Math.min(1, dt * 16), dt)
+  /** Onde a mão está agora; a folha a alcança em `update`. */
+  drag(x: number): void {
+    if (this.dragged) this.dragged.goal = Math.acos(Math.min(1, Math.max(-1, x / this.dragged.reach))) / Math.PI
   }
 
   endDrag(): void {
     if (!this.dragged) return
-    const { flight, side } = this.dragged
+    const { flight, side, goal } = this.dragged
     this.dragged = null
     const { value, velocity } = flight.glide
-    const forward = value + velocity * 0.22 > (side === 'right' ? COMMIT : 1 - COMMIT)
+    const forward = goal + velocity * 0.22 > (side === 'right' ? COMMIT : 1 - COMMIT)
     this.target = forward ? flight.to : flight.from
     flight.glide.aim(forward ? 1 : 0, 0.35 + 0.75 * Math.abs((forward ? 1 : 0) - value))
     this.refreshPages()
@@ -228,7 +199,14 @@ export class Book {
   update(dt: number, wind: number): void {
     this.time += dt
     const open = this.open.update(dt)
-    for (const { glide } of this.flights) glide.update(dt)
+    for (const flight of this.flights) {
+      if (flight === this.dragged?.flight) flight.glide.follow(this.dragged.goal, dt)
+      else flight.glide.update(dt)
+      if (flight.rustle > 0 && (flight.glide.started || flight === this.dragged?.flight)) {
+        this.events.onTurn(flight.rustle)
+        flight.rustle = 0
+      }
+    }
     this.settle()
 
     const { reach } = this.plan.leaf
@@ -279,14 +257,13 @@ export class Book {
     this.cover.dispose()
     this.rightBlock.dispose()
     this.leftBlock.dispose()
-    this.edges.map?.dispose()
     this.edges.dispose()
     for (const leaf of [this.restLeft, this.restRight, ...this.spare, ...this.flights.map((f) => f.leaf)]) leaf.dispose()
     this.group.removeFromParent()
   }
 
-  private makeLeaf(): Leaf {
-    return new Leaf(this.plan.leaf.spine, this.plan.binding, this.textures.blank, this.look)
+  private makeLeaf(loose: boolean): Leaf {
+    return new Leaf(this.plan.leaf, this.plan.binding, this.paper, loose)
   }
 
   /** Limite direito do que está em movimento. */
@@ -294,7 +271,7 @@ export class Book {
     return this.flights.length ? this.flights[this.flights.length - 1].to : this.settled
   }
 
-  private lift(side: 'left' | 'right'): Flight | null {
+  private lift(side: Side): Flight | null {
     if (side === 'right') {
       if (this.frontier >= lastTurn(this.source.pageCount)) return null
       return this.launch(this.frontier, this.frontier + 1, 0)
@@ -304,10 +281,9 @@ export class Book {
   }
 
   private launch(from: number, to: number, progress: number): Flight {
-    const leaf = this.spare.pop() ?? this.makeLeaf()
-    leaf.castShadow = true
+    const leaf = this.spare.pop() ?? this.makeLeaf(true)
     this.body.add(leaf.group)
-    const flight: Flight = { from, to, leaf, glide: new Glide(progress), grab: 0.75 + Math.random() * 0.2 }
+    const flight: Flight = { from, to, leaf, glide: new Glide(progress), grab: 0.75 + Math.random() * 0.2, rustle: 0 }
     if (progress === 0) this.flights.push(flight)
     else {
       this.flights.unshift(flight)
@@ -319,11 +295,6 @@ export class Book {
   private release(flight: Flight): void {
     flight.leaf.group.removeFromParent()
     this.spare.push(flight.leaf)
-  }
-
-  private dropPeek(): void {
-    this.peeking?.glide.aim(this.peeking.glide.value < 0.5 ? 0 : 1, 0.35)
-    this.peeking = null
   }
 
   /** Coloca em movimento as folhas que faltam e redireciona as que já estavam no ar. */
@@ -338,7 +309,7 @@ export class Book {
       const delay = Math.max(0, this.clearAt - this.time)
       flight.glide.aim(flight.to <= target ? 1 : 0, seconds, delay)
       this.clearAt = this.time + delay + STAGGER
-      setTimeout(() => this.events.onTurn(fresh.length > 1 ? 0.55 : 0.8), delay * 1000)
+      flight.rustle = fresh.length > 1 ? 0.55 : 0.8
     }
     for (const flight of this.flights) {
       if (fresh.includes(flight)) continue
@@ -350,7 +321,7 @@ export class Book {
   /** Folhas que chegaram ao destino passam a fazer parte do bloco. */
   private settle(): void {
     const landed = (f: Flight | undefined, end: 0 | 1) =>
-      f !== undefined && f !== this.dragged?.flight && f !== this.peeking && f.glide.resting && f.glide.value === end
+      f !== undefined && f !== this.dragged?.flight && f.glide.resting && f.glide.value === end
     let changed = false
     while (landed(this.flights[0], 1)) {
       const flight = this.flights.shift()!

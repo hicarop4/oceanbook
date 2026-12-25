@@ -2,11 +2,15 @@ import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import type { Binding, BookPlan } from '../document/layout'
 import type { BookSource } from '../document/source'
+import { SERIF } from '../fonts'
 import { seeded } from '../random'
+import { projectUv, type Surfaces } from '../scene/surfaces'
 import { pageUv } from './leaf'
 
 const BOARD = 0.024
-const OVERHANG = 0.045
+export const OVERHANG = 0.045
+/** Lado do ladrilho do tecido, em unidades da cena. */
+const WEAVE = 0.34
 const FOIL = '#e9d9a6'
 /** Tecidos de encadernação usados quando a primeira página não sugere uma cor. */
 const CLOTHS = ['#1d4a47', '#5c2433', '#233d5c', '#3c4a2b', '#4a2d4d', '#6a4a23']
@@ -19,18 +23,18 @@ export class Cover {
   private readonly spine: THREE.Mesh
   private readonly lining: THREE.MeshStandardMaterial
   private readonly disposables: { dispose(): void }[] = []
+  private readonly painting = new AbortController()
 
   constructor(
     plan: BookPlan,
     private readonly thickness: number,
     source: BookSource,
+    surfaces: Surfaces,
   ) {
     const width = plan.leaf.reach + OVERHANG
     const length = plan.leaf.spine + OVERHANG * 2
-    const cloth = new THREE.MeshStandardMaterial({ color: pickCloth(source.title), roughness: 0.82, envMapIntensity: 0.6 })
-    const weave = weaveTexture()
-    cloth.bumpMap = weave
-    cloth.bumpScale = 0.6
+    const weave = surfaces.get('buckram')
+    const cloth = new THREE.MeshStandardMaterial({ ...weave, color: pickCloth(source.title), envMapIntensity: 0.7 })
     const lining = (this.lining = new THREE.MeshStandardMaterial({ map: paintEndpaper(cloth.color), roughness: 0.9 }))
 
     const board = new RoundedBoxGeometry(width, BOARD, length, 3, BOARD * 0.42)
@@ -38,8 +42,11 @@ export class Cover {
     // O tecido vira para dentro e a guarda termina antes da borda.
     const liningFace = facePlane(plan.binding, width, length, OVERHANG * 0.7)
     const spineBoard = new RoundedBoxGeometry(1, BOARD, length, 2, BOARD * 0.4)
-    const art = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1, metalness: 1, bumpMap: weave, bumpScale: 0.6, envMapIntensity: 1.1 })
-    this.disposables.push(cloth, weave, lining, board, face, liningFace, spineBoard, art)
+    const art = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 1, normalMap: weave.normalMap, envMapIntensity: 1.1 })
+    projectUv(board, WEAVE)
+    projectUv(face, WEAVE)
+    projectUv(spineBoard, WEAVE, 'z')
+    this.disposables.push(cloth, lining, board, face, liningFace, spineBoard, art)
 
     for (const [group, sign] of [
       [this.front, 1],
@@ -65,7 +72,12 @@ export class Cover {
     this.spine.castShadow = this.spine.receiveShadow = true
     this.group.add(this.spine)
 
-    void paintFront(source, plan).then(({ color, map, finish }) => {
+    void paintFront(source, plan, this.painting.signal).then(({ color, map, finish }) => {
+      if (this.painting.signal.aborted) {
+        map.dispose()
+        finish.dispose()
+        return
+      }
       cloth.color.set(color)
       art.map = map
       art.roughnessMap = art.metalnessMap = finish
@@ -101,6 +113,7 @@ export class Cover {
   }
 
   dispose(): void {
+    this.painting.abort()
     this.lining.map?.dispose()
     for (const item of this.disposables) item.dispose()
   }
@@ -125,7 +138,7 @@ function facePlane(binding: Binding, width: number, length: number, inset: numbe
 }
 
 /** Capa em tecido, com moldura e título em película metálica e a primeira página aplicada. */
-async function paintFront(source: BookSource, plan: BookPlan) {
+async function paintFront(source: BookSource, plan: BookPlan, signal: AbortSignal) {
   const long = 1400
   const aspect =
     plan.binding === 'side'
@@ -135,7 +148,7 @@ async function paintFront(source: BookSource, plan: BookPlan) {
   const h = Math.round(aspect >= 1 ? long / aspect : long)
   const unit = Math.min(w, h) / 100
 
-  const plate = await firstPage(source, w * 0.62, h * 0.5)
+  const plate = await firstPage(source, w * 0.62, h * 0.5, signal)
   const color = plate ? clothFrom(plate, source.title) : pickCloth(source.title)
 
   const map = document.createElement('canvas')
@@ -176,14 +189,14 @@ async function paintFront(source: BookSource, plan: BookPlan) {
   }
   const room = h - unit * 12 - textTop
   const size = Math.min(unit * 8.4, room * 0.3)
-  const lines = wrap(ink, source.title, `500 ${size}px "Literata Variable", Georgia, serif`, w - unit * 26, 2)
+  const lines = wrap(ink, source.title, `500 ${size}px ${SERIF}`, w - unit * 26, 2)
   stamp((ctx) => {
     ctx.textAlign = 'center'
     ctx.textBaseline = 'top'
-    ctx.font = `500 ${size}px "Literata Variable", Georgia, serif`
+    ctx.font = `500 ${size}px ${SERIF}`
     lines.forEach((line, i) => ctx.fillText(line, w / 2, textTop + i * size * 1.16))
     if (source.author) {
-      ctx.font = `italic ${size * 0.5}px "Literata Variable", Georgia, serif`
+      ctx.font = `italic ${size * 0.5}px ${SERIF}`
       ctx.fillText(clip(ctx, source.author, w - unit * 26), w / 2, textTop + lines.length * size * 1.16 + size * 0.4)
     }
   })
@@ -197,7 +210,7 @@ async function paintFront(source: BookSource, plan: BookPlan) {
   return { color, map: texture(map, THREE.SRGBColorSpace), finish: texture(finish, THREE.NoColorSpace) }
 }
 
-async function firstPage(source: BookSource, maxW: number, maxH: number): Promise<HTMLCanvasElement | null> {
+async function firstPage(source: BookSource, maxW: number, maxH: number, signal: AbortSignal): Promise<HTMLCanvasElement | null> {
   try {
     const size = await source.size(1)
     const scale = Math.min(maxW / size.width, maxH / size.height)
@@ -208,7 +221,7 @@ async function firstPage(source: BookSource, maxW: number, maxH: number): Promis
     ctx.fillStyle = '#ffffff'
     ctx.fillRect(0, 0, canvas.width, canvas.height)
     const box = { x: 0, y: 0, width: canvas.width, height: canvas.height }
-    await source.draw(1, canvas, box, new AbortController().signal)
+    await source.draw(1, canvas, box, signal)
     return canvas
   } catch {
     return null
@@ -236,7 +249,7 @@ function clothFrom(page: HTMLCanvasElement, title: string): string {
   }
   if (weight / 576 < 0.03) return pickCloth(title)
   const hue = (Math.atan2(y, x) / (Math.PI * 2) + 1) % 1
-  return `hsl(${Math.round(hue * 360)} 42% 21%)`
+  return `hsl(${Math.round(hue * 360)}, 42%, 21%)`
 }
 
 function pickCloth(title: string): string {
@@ -268,25 +281,6 @@ function clip(ctx: CanvasRenderingContext2D, text: string, width: number): strin
   return `${short.trimEnd()}…`
 }
 
-function weaveTexture(): THREE.Texture {
-  const canvas = document.createElement('canvas')
-  canvas.width = canvas.height = 128
-  const ctx = canvas.getContext('2d')!
-  const random = seeded(5)
-  for (let y = 0; y < 128; y += 4) {
-    for (let x = 0; x < 128; x += 4) {
-      const over = (x / 4 + y / 4) % 2 === 0
-      const v = (over ? 170 : 90) + random() * 50
-      ctx.fillStyle = `rgb(${v},${v},${v})`
-      ctx.fillRect(x, y, over ? 4 : 3, over ? 3 : 4)
-    }
-  }
-  const texture = new THREE.CanvasTexture(canvas)
-  texture.wrapS = texture.wrapT = THREE.RepeatWrapping
-  texture.repeat.set(9, 9)
-  return texture
-}
-
 /** Papel de guarda em ondas penteadas, no tom do tecido. */
 function paintEndpaper(cloth: THREE.Color): THREE.Texture {
   const canvas = document.createElement('canvas')
@@ -295,14 +289,14 @@ function paintEndpaper(cloth: THREE.Color): THREE.Texture {
   const hsl = { h: 0, s: 0, l: 0 }
   cloth.getHSL(hsl)
   const tone = (s: number, l: number) => `hsl(${hsl.h * 360} ${s}% ${l}%)`
-  ctx.fillStyle = tone(18, 80)
+  ctx.fillStyle = tone(16, 74)
   ctx.fillRect(0, 0, 1024, 1024)
   const random = seeded(23)
-  const inks = [tone(34, 42), tone(26, 62), '#f3efe2', tone(40, 32)]
+  const inks = [tone(20, 62), tone(18, 70), tone(14, 80), tone(24, 55)]
   for (let y = -40; y < 1070; y += 13) {
     ctx.strokeStyle = inks[Math.floor(random() * inks.length)]
-    ctx.lineWidth = 3 + random() * 7
-    ctx.globalAlpha = 0.75
+    ctx.lineWidth = 2 + random() * 5
+    ctx.globalAlpha = 0.6
     ctx.beginPath()
     for (let x = 0; x <= 1024; x += 8) {
       const comb = Math.abs(((x / 64) % 2) - 1)
@@ -316,5 +310,3 @@ function paintEndpaper(cloth: THREE.Color): THREE.Texture {
   texture.anisotropy = 8
   return texture
 }
-
-export { OVERHANG }

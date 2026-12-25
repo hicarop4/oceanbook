@@ -1,4 +1,4 @@
-import { pick, type Random } from '../../random'
+import { pick, type Random } from '../../src/random'
 
 export type Instrument = 'rhodes' | 'piano' | 'guitar' | 'bass' | 'pad' | 'kick' | 'snare' | 'rim' | 'hat' | 'shaker'
 

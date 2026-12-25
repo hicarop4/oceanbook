@@ -1,12 +1,15 @@
 import { PAGE_TURN, type SoundDef } from './catalog'
 import type { Mixer } from './mixer'
-import { chain, gain } from './noise'
+import { isTouch } from '../touch'
+import { chain, gain } from './nodes'
 import { PaperSounds } from './paper'
 import type { Voice, VoiceCues } from './voice'
 
 /** Quanto o som é programado à frente; cobre a lentidão dos relógios em abas de fundo. */
 const AHEAD = 1.8
 const FADE = 0.12
+/** Som calculado de antemão no celular, em segundos: a cena 3D ocupa o processador e ele falharia. */
+const RESERVE = 0.17
 
 interface Strip {
   gain: GainNode
@@ -47,7 +50,7 @@ export class AudioEngine {
   /** Navegadores só liberam áudio depois de um gesto; chame a partir de um clique ou tecla. */
   async unlock(): Promise<void> {
     if (!this.ctx) {
-      const ctx = new AudioContext({ latencyHint: 'playback' })
+      const ctx = new AudioContext({ latencyHint: isTouch() ? RESERVE : 'playback' })
       this.ctx = ctx
       this.master = gain(ctx, 0)
       const limiter = ctx.createDynamicsCompressor()

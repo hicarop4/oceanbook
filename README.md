@@ -37,9 +37,10 @@ painel Ambiente dá para trocar a encadernação, girar as páginas em 90° e ve
 
 **Sons.** Cada fonte tem liga/desliga e volume próprios: chuva, trovoada, ondas, pássaros, vento,
 lareira, grilos, duas faixas lo-fi, piano e violão de bossa. Os sons de ambiente são gravações
-reais e têm ainda um ajuste só deles (garoa a temporal, mar calmo a ressaca). As músicas são
-tocadas na hora pelo próprio leitor, sem arquivos. Dá para somar seus arquivos de áudio, cada um
-com o seu volume.
+reais e têm ainda um ajuste só deles (garoa a temporal, mar calmo a ressaca). As músicas foram
+compostas por código em `scripts/musicas` e gravadas por `scripts/make_music.py`, porque tocar as
+notas na hora fazia o som falhar no celular. Dá para somar seus arquivos de áudio, cada um com o seu
+volume.
 
 **Dormir.** Uma tela escura com relógio, o mixer e um prazo para os sons pararem: 15 ou 30 minutos,
 1 ou 2 horas, ou nunca. Nos últimos três minutos o volume baixa aos poucos. Sem ninguém mexendo, a

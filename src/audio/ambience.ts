@@ -1,5 +1,5 @@
 import { between, pick } from '../random'
-import { chain, gain, loop, pan } from './noise'
+import { chain, gain, loop, pan } from './nodes'
 import { decode, seamless } from './recordings'
 import type { VoiceMaker } from './voice'
 

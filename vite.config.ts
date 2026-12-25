@@ -52,7 +52,7 @@ export default defineConfig(({ mode }) => {
       outDir: single ? 'dist-arquivo' : 'dist',
       assetsInlineLimit: single ? Number.MAX_SAFE_INTEGER : 0,
       modulePreload: false,
-      chunkSizeWarningLimit: single ? 16_000 : 4_000,
+      chunkSizeWarningLimit: single ? 32_000 : 4_000,
       rolldownOptions: { output: { codeSplitting: !single } },
     },
   }

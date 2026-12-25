@@ -1,8 +1,7 @@
 import type { Weather } from '../scene/weather'
 import { birds, crickets, fire, rain, storm, waves, wind } from './ambience'
 import type { ChannelDef } from './mixer'
-import { musicVoice } from './music/player'
-import { bossaGuitar, lofiAfternoon, lofiNight, pianoRoom } from './music/score'
+import { music } from './music'
 import type { VoiceMaker } from './voice'
 
 export interface SoundDef extends ChannelDef {
@@ -25,10 +24,10 @@ export const SOUNDS: SoundDef[] = [
   { id: 'lareira', kind: 'ambience', name: 'Lareira', volume: 0.55, character: 0.45, make: fire, trim: 2.5, weather: 'fire', range: ['Brasa', 'Fogo alto'] },
   { id: 'grilos', kind: 'ambience', name: 'Grilos', volume: 0.45, character: 0.5, make: crickets, trim: 1.9, weather: 'crickets', range: ['Um só', 'Muitos'] },
 
-  { id: 'lofi-tarde', kind: 'music', name: 'Lo-fi da tarde', volume: 0.6, trim: 1.28, make: musicVoice(lofiAfternoon, { warmth: 3400, wobble: 1, dust: 1, room: { seconds: 1.4, wet: 0.35 } }) },
-  { id: 'lofi-madrugada', kind: 'music', name: 'Lo-fi da madrugada', volume: 0.6, trim: 1.25, make: musicVoice(lofiNight, { warmth: 2600, wobble: 1.3, dust: 0.8, room: { seconds: 2.4, wet: 0.55 } }) },
-  { id: 'piano', kind: 'music', name: 'Piano na sala', volume: 0.6, trim: 1.9, make: musicVoice(pianoRoom, { warmth: 6500, wobble: 0.15, dust: 0, room: { seconds: 2.8, wet: 0.6 } }) },
-  { id: 'bossa', kind: 'music', name: 'Violão de bossa', volume: 0.6, trim: 1.55, make: musicVoice(bossaGuitar, { warmth: 7000, wobble: 0.1, dust: 0, room: { seconds: 1.1, wet: 0.3 } }) },
+  { id: 'lofi-tarde', kind: 'music', name: 'Lo-fi da tarde', volume: 0.6, trim: 1.28, make: music('lofi-tarde') },
+  { id: 'lofi-madrugada', kind: 'music', name: 'Lo-fi da madrugada', volume: 0.6, trim: 1.25, make: music('lofi-madrugada') },
+  { id: 'piano', kind: 'music', name: 'Piano na sala', volume: 0.6, trim: 1.9, make: music('piano') },
+  { id: 'bossa', kind: 'music', name: 'Violão de bossa', volume: 0.6, trim: 1.55, make: music('bossa') },
 ]
 
 /** Som das folhas e da capa. */

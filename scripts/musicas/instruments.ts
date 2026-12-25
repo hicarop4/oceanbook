@@ -1,6 +1,7 @@
-import { seeded } from '../../random'
-import { cached, chain, filter, gain, noiseBuffer } from '../noise'
+import { seeded } from '../../src/random'
+import { chain, filter, gain } from '../../src/audio/nodes'
 import type { Instrument } from './score'
+import { cached, noiseBuffer } from './synth'
 
 const hertz = (midi: number) => 440 * 2 ** ((midi - 69) / 12)
 

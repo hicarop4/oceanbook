@@ -1,5 +1,5 @@
 import { between, pick } from '../random'
-import { chain, filter, gain, pan } from './noise'
+import { chain, filter, gain, pan } from './nodes'
 import { decode } from './recordings'
 
 const random = Math.random

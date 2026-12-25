@@ -70,6 +70,7 @@ gravações (precisa de `ffmpeg`, `numpy` e `scipy`).
 
 | Pasta | O que tem |
 | --- | --- |
+| `public` | Imagem de prévia do link, ícones, manifesto e mapa do site |
 | `src/main.ts` | Tela inicial e modo só de sons; não pode importar a cena |
 | `src/reading.ts` | O livro no quarto 3D, baixado só para quem vai ler |
 | `src/document` | Formato e paginação do livro, leitura do PDF, exemplos |

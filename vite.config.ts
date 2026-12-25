@@ -31,6 +31,8 @@ function singleFile(): Plugin {
           } else continue
           delete bundle[name]
         }
+        // Ícone de celular e manifesto são arquivos à parte, que aqui não existem.
+        html = html.replace(/\s*<link rel="(?:apple-touch-icon|manifest)"[^>]*>/g, '')
         if (html.includes('__VITE_PRELOAD__')) this.error('sobrou um import() por resolver')
         page.source = html
       },
@@ -43,6 +45,7 @@ export default defineConfig(({ mode }) => {
   const single = mode === 'arquivo'
   return {
     base: './',
+    publicDir: single ? false : 'public',
     plugins: single ? [singleFile()] : [],
     build: {
       target: 'es2022',

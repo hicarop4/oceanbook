@@ -7,6 +7,7 @@ import { $, choices, cover } from './dom'
 import { setIcon } from './icons'
 import { ScreenLock } from './screen-lock'
 import { LULLABY, playSomething } from './sound-panel'
+import { setTitle } from './title'
 
 const TIMES = { sempre: null, 15: 15, 30: 30, 60: 60, 120: 120 } as const
 type Time = `${keyof typeof TIMES}`
@@ -83,6 +84,7 @@ export class SleepScreen {
     clearInterval(this.ticking)
     this.events.onCover(false)
     this.root.hidden = true
+    setTitle('sleep', null)
     this.sounds.hidden = true
     this.root.before(this.sounds)
     document.body.classList.remove('sleeping')
@@ -128,6 +130,7 @@ export class SleepScreen {
   private show(): void {
     const { mixer, timer, playing } = this
     $('#clock').textContent = clock(Date.now())
+    setTitle('sleep', mixer.silenced ? 'Sons pausados' : 'Só os sons')
     const next = mixer.silenced ? 'Tocar' : 'Pausar'
     if (this.play.title !== next) {
       this.play.title = next

@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import type { Binding, Side } from '../document/layout'
-import { leafProfile, type CurlPoint, type LeafShape } from './curl'
+import { foldLeaf, leafProfile, type Fold, type Layer, type LeafShape } from './curl'
 import { paperMaterial, type Paper } from './paper-material'
 
 const ALONG = 40
@@ -14,8 +14,6 @@ export interface LeafMotion {
   twist: number
   /** Onde a folha é segurada, 0 (cabeça) a 1 (pé). */
   grab: number
-  /** Afastamento do bloco, para folhas empilhadas não se misturarem. */
-  lift: number
 }
 
 /** Uma folha com frente e verso, presa na lombada e dobrável. */
@@ -43,14 +41,18 @@ export class Leaf {
     this.group.add(this.front, this.back)
   }
 
-  pose(shape: LeafShape, motion: LeafMotion): void {
+  /** A dobra que o movimento pede, em cada faixa da cabeça ao pé. */
+  static fold(motion: LeafMotion): Fold[] {
     const swing = Math.sin(Math.PI * Math.min(1, Math.max(0, motion.progress)))
-    const rows: CurlPoint[][] = []
-    for (let j = 0; j <= ACROSS; j++) {
+    return Array.from({ length: ACROSS + 1 }, (_, j) => {
       const lead = motion.twist * (0.5 - Math.abs(j / ACROSS - motion.grab)) * swing
       const progress = Math.min(1, Math.max(0, motion.progress + lead))
-      rows.push(leafProfile(shape, { progress, bend: motion.bend, flutter: motion.flutter * swing }, ALONG))
-    }
+      return foldLeaf({ progress, bend: motion.bend, flutter: motion.flutter * swing }, ALONG)
+    })
+  }
+
+  pose(shape: LeafShape, folds: Fold[], layer?: Layer): void {
+    const rows = folds.map((fold) => leafProfile(shape, fold, layer))
     const p = this.position.array as Float32Array
     const n = this.normal.array as Float32Array
     const dz = this.spine / ACROSS
@@ -71,8 +73,8 @@ export class Leaf {
         const ny = run * cos
         const nz = tx * sin - ty * cos
         const length = Math.hypot(nx, ny, nz) || 1
-        p[k] = x - sin * motion.lift
-        p[k + 1] = y + cos * motion.lift
+        p[k] = x
+        p[k + 1] = y
         p[k + 2] = -this.spine / 2 + j * dz
         n[k] = nx / length
         n[k + 1] = ny / length

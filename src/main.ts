@@ -5,6 +5,7 @@ import { $, cover } from './ui/dom'
 import { hydrateIcons } from './ui/icons'
 import { SleepScreen } from './ui/sleep-screen'
 import { COMPANY, playSomething, SoundPanel } from './ui/sound-panel'
+import { setTitle } from './ui/title'
 
 type Room = typeof import('./reading')
 
@@ -62,6 +63,7 @@ async function loadRoom(): Promise<Room | null> {
     console.warn('A cena não ficou pronta', error)
     entry = null
     loading.hide()
+    setTitle('book', null)
     mixer.setSilenced(true)
     notify(
       error instanceof NoScene

@@ -1,4 +1,5 @@
 import { cover } from './dom'
+import { setTitle } from './title'
 
 /** Duração da saída, igual à do estilo, em ms. */
 const FADE = 600
@@ -29,6 +30,7 @@ export class LoadingScreen {
     this.leaving = 0
     this.onCancel = onCancel
     this.text.textContent = text
+    setTitle('loading', text)
     this.cancel.hidden = !onCancel
     this.root.classList.remove('leaving')
     this.progress(0)
@@ -54,6 +56,7 @@ export class LoadingScreen {
 
   hide(): void {
     if (!this.shown) return
+    setTitle('loading', null)
     this.onCancel = null
     this.uncover?.()
     this.uncover = null

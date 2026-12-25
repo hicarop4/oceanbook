@@ -36,29 +36,67 @@ export interface CurlPoint {
 const GUTTER_RUN = 0.11
 const LEAD = 0.2
 
-export function leafProfile(shape: LeafShape, pose: LeafPose, segments: number): CurlPoint[] {
+/** Folga entre duas folhas empilhadas. */
+const GAP = 0.0028
+
+/**
+ * Quanto cada ponto da folha já virou, da lombada à borda: 0 deitado à direita, 1 à esquerda.
+ * Tem duas amostras por trecho, a do começo e a do meio.
+ */
+export type Fold = Float32Array
+
+export function foldLeaf(pose: LeafPose, segments: number): Fold {
+  const fold = new Float32Array(segments * 2 + 1)
+  const lead = LEAD * pose.bend * Math.sin(2 * Math.PI * pose.progress) * 2
+  const flutter = (pose.flutter ?? 0) / Math.PI
+  for (let i = 0; i < fold.length; i++) {
+    const s = i / (fold.length - 1)
+    fold[i] = Math.min(1, Math.max(0, pose.progress + lead * (s - 0.42) + flutter * s * s))
+  }
+  return fold
+}
+
+/**
+ * Impede que folhas vizinhas se atravessem. Recebe a pilha da esquerda para a direita, com as páginas em
+ * repouso nas pontas: nenhum ponto pode ter virado mais que o mesmo ponto da folha à sua esquerda, nem
+ * menos que o da folha à sua direita.
+ */
+export function stackFolds(folds: Fold[]): void {
+  for (let k = 1; k < folds.length; k++) {
+    for (let i = 0; i < folds[k].length; i++) folds[k][i] = Math.min(folds[k][i], folds[k - 1][i])
+  }
+}
+
+/** Quantas folhas soltas há sob esta quando ela deita de cada lado, contando com ela. */
+export interface Layer {
+  right: number
+  left: number
+}
+
+export function leafProfile(shape: LeafShape, fold: Fold, layer: Layer = { right: 0, left: 0 }): CurlPoint[] {
+  const segments = (fold.length - 1) / 2
   const points: CurlPoint[] = new Array(segments + 1)
   const ds = shape.reach / segments
   let x = 0
   let y = shape.gutter
-  let angle = angleAt(shape, pose, 0)
-  points[0] = { x, y, angle }
-  for (let i = 1; i <= segments; i++) {
-    const middle = angleAt(shape, pose, (i - 0.5) / segments)
-    x += Math.cos(middle) * ds
-    y += Math.sin(middle) * ds
-    angle = angleAt(shape, pose, i / segments)
-    points[i] = { x, y, angle }
+  for (let i = 0; i <= segments; i++) {
+    if (i > 0) {
+      const middle = angleAt(shape, fold[i * 2 - 1], (i - 0.5) / segments)
+      x += Math.cos(middle) * ds
+      y += Math.sin(middle) * ds
+    }
+    const turned = fold[i * 2]
+    const angle = angleAt(shape, turned, i / segments)
+    const lift = GAP * (layer.right * (1 - turned) - layer.left * turned)
+    points[i] = { x: x - Math.sin(angle) * lift, y: y + Math.cos(angle) * lift, angle }
   }
   return points
 }
 
-function angleAt(shape: LeafShape, pose: LeafPose, s: number): number {
+function angleAt(shape: LeafShape, turned: number, s: number): number {
   const right = restAngle(shape.right - shape.gutter, shape.reach, s)
   const left = Math.PI - restAngle(shape.left - shape.gutter, shape.reach, s)
-  const lead = LEAD * pose.bend * Math.sin(2 * Math.PI * pose.progress) * (s - 0.42) * 2
-  const local = Math.min(1, Math.max(0, pose.progress + lead))
-  return right + (left - right) * local + (pose.flutter ?? 0) * s * s
+  return right + (left - right) * turned
 }
 
 /** Inclinação de uma página em repouso: sai da costura e assenta no topo do bloco. */

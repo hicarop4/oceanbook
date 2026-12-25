@@ -13,6 +13,7 @@ import { $, paint } from './ui/dom'
 import { bindGestures } from './ui/gestures'
 import { setIcon } from './ui/icons'
 import { RoomPanel } from './ui/room-panel'
+import { setTitle } from './ui/title'
 
 /*
  * O livro e o quarto em 3D. É a parte pesada: a página só baixa e executa este arquivo quando a
@@ -238,7 +239,10 @@ function showPosition(): void {
   viewButton.title = other
   viewButton.setAttribute('aria-label', other)
   setIcon($<SVGElement>('svg', viewButton), reader.view === 'single' ? 'spread' : 'single')
-  canvas.setAttribute('aria-label', visible.length ? `${source.title}, página ${range} de ${total}` : `${source.title}, livro fechado`)
+  const pages = visible.length === 2 ? 'páginas' : 'página'
+  const place = visible.length ? `${source.title}, ${pages} ${range} de ${total}` : `${source.title}, livro fechado`
+  canvas.setAttribute('aria-label', place)
+  setTitle('book', document.body.classList.contains('reading') ? place : 'Abra um PDF')
   if (reader.page !== null) remember(source.id, { page: reader.page, rotation: reader.rotation })
 }
 

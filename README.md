@@ -76,7 +76,7 @@ gravações (precisa de `ffmpeg`, `numpy` e `scipy`).
 | `src/book` | Folha, curva, capa, miolo e o movimento das páginas |
 | `src/scene` | Câmera, luz, materiais, quarto, vista da janela, clima e níveis de qualidade |
 | `src/audio` | Mixer, motor de áudio, sons, músicas e temporizador |
-| `src/ui` | Painéis, telas de carregamento e de dormir, gestos e ícones |
+| `src/ui` | Painéis, telas de carregamento e de dormir, título da aba, gestos e ícones |
 
 ## Créditos
 

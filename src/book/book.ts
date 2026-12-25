@@ -4,7 +4,7 @@ import { lastTurn, pagesAt } from '../document/pagination'
 import type { BookSource } from '../document/source'
 import { PageBlock, blockMaterial } from './block'
 import { Cover, OVERHANG } from './cover'
-import { leafProfile, type LeafShape } from './curl'
+import { foldLeaf, leafProfile, stackFolds, type LeafShape } from './curl'
 import { Glide } from './glide'
 import { Leaf } from './leaf'
 import { PageTextures } from './page-textures'
@@ -18,7 +18,6 @@ const RIFFLE_SECONDS = 0.8
 const COVER_SECONDS = 1.7
 /** Intervalo entre folhas que viram em sequência. */
 const STAGGER = 0.085
-const LIFT = 0.0028
 /** Quanto a folha precisa andar para, solta, completar a virada. */
 const COMMIT = 0.3
 
@@ -237,31 +236,29 @@ export class Book {
 
     this.cover.pose(open)
     if (open !== this.molded.open || left !== this.molded.left) {
-      this.rightBlock.shape(leafProfile(shape, { progress: 0, bend: 0 }, 40), right)
-      this.leftBlock.shape(leafProfile(shape, { progress: 1, bend: 0 }, 40), left)
+      this.rightBlock.shape(leafProfile(shape, foldLeaf({ progress: 0, bend: 0 }, 40)), right)
+      this.leftBlock.shape(leafProfile(shape, foldLeaf({ progress: 1, bend: 0 }, 40)), left)
       this.molded = { open, left }
     }
 
     const breeze = wind * (0.55 + 0.45 * Math.sin(this.time * 1.7)) * open
     const ripple = (Math.sin(this.time * 7.3) * 0.5 + Math.sin(this.time * 11.9) * 0.3) * breeze
-    const rest = { bend: 1, flutter: 0, twist: 0.02, grab: 0.95, lift: 0 }
-    this.restRight.pose(shape, { ...rest, progress: right > 0.004 ? Math.max(0, 0.004 * breeze + ripple * 0.004) : 0 })
+    const rest = { bend: 1, flutter: 0, twist: 0.02, grab: 0.95 }
     // Antes da página 1 a esquerda é a guarda, que acompanha a capa.
     const guard = this.settled === 0
-    this.restLeft.pose(shape, { ...rest, bend: guard ? 0 : 1, progress: guard ? open : Math.min(1, 1 - 0.003 * breeze - ripple * 0.003) })
-
+    // Da esquerda para a direita: a página em repouso, as folhas no ar e a outra página em repouso.
+    const pile = [
+      Leaf.fold({ ...rest, bend: guard ? 0 : 1, progress: guard ? open : Math.min(1, 1 - 0.003 * breeze - ripple * 0.003) }),
+      ...this.flights.map(({ glide, grab }) =>
+        Leaf.fold({ progress: glide.value, bend: 1, flutter: -glide.velocity * 0.07 + ripple * 0.25, twist: 0.16, grab }),
+      ),
+      Leaf.fold({ ...rest, progress: right > 0.004 ? Math.max(0, 0.004 * breeze + ripple * 0.004) : 0 }),
+    ]
+    pile[0].forEach((_, row) => stackFolds(pile.map((folds) => folds[row])))
     const n = this.flights.length
-    this.flights.forEach(({ leaf, glide, grab }, i) => {
-      const p = glide.value
-      leaf.pose(shape, {
-        progress: p,
-        bend: 1,
-        flutter: -glide.velocity * 0.07 + ripple * 0.25,
-        twist: 0.16,
-        grab,
-        lift: LIFT * ((n - i) * (1 - p) - (i + 1) * p),
-      })
-    })
+    this.restLeft.pose(shape, pile[0])
+    this.flights.forEach(({ leaf }, i) => leaf.pose(shape, pile[i + 1], { right: n - i, left: i + 1 }))
+    this.restRight.pose(shape, pile[n + 1])
 
     // O livro fechado fica centralizado no suporte; aberto, a lombada é o centro.
     if (this.plan.binding === 'side') this.body.position.x = -(reach / 2) * (1 - open)
@@ -360,8 +357,10 @@ export class Book {
     const now = Math.max(0, this.target)
     const { left, right } = pagesAt({ turned: now, page: null }, total)
     const inFlight = this.flights.flatMap((f) => [f.from * 2 + 1, f.to * 2])
+    // Enquanto há folhas no ar, as páginas à vista por baixo delas ainda são as de antes.
+    const beneath = [this.settled * 2, this.frontier * 2 + 1]
     const around = [now * 2 + 2, now * 2 + 3, now * 2 - 1, now * 2 - 2, now * 2 + 4, now * 2 + 5]
-    this.textures.want([...new Set([right, left, ...inFlight, ...around].filter((p): p is number => p !== null))])
+    this.textures.want([...new Set([right, left, ...inFlight, ...beneath, ...around].filter((p): p is number => p !== null))])
   }
 
   private applyTextures(): void {

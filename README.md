@@ -6,7 +6,7 @@ sons que você liga.
 
 ## Usar
 
-Abra <https://hicarop4.github.io/livro-na-janela/>. O PDF é lido no próprio navegador e não sai
+Abra <https://hicarop4.github.io/oceanbook/>. O PDF é lido no próprio navegador e não sai
 do computador.
 
 Para usar sem internet, rode `npm run build:arquivo` e abra `dist-arquivo/index.html` com dois

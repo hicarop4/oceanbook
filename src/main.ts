@@ -2,7 +2,6 @@ import { PAGE_TURN, SOUNDS } from './audio/catalog'
 import { AudioEngine } from './audio/engine'
 import { Mixer } from './audio/mixer'
 import { OpenError, type BookSource } from './document/source'
-import { albumSample } from './document/samples/album'
 import { novelSample } from './document/samples/novel'
 import { Reader } from './reader'
 import { HOURS } from './scene/daylight'
@@ -188,7 +187,6 @@ async function askPassword(wrong: boolean): Promise<string | null> {
 const actions: Record<string, () => unknown> = {
   open: () => pdfInput.click(),
   'sample-novel': () => void request(novelSample),
-  'sample-album': () => void request(albumSample),
   previous: () => reader.previous(),
   next: () => reader.next(),
   view: () => change({ view: reader.otherView }),

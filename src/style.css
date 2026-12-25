@@ -33,7 +33,7 @@ svg { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; s
 canvas { display: block; width: 100%; height: 100%; touch-action: none; outline: none; }
 
 /* Botões */
-.primary, .quiet { min-height: 48px; padding: 0 20px; border-radius: 10px; border: 0; font-weight: 600; }
+.primary, .quiet { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 48px; padding: 0 20px; border-radius: 10px; border: 0; font-weight: 600; }
 .primary { background: var(--glow); color: #1b2a1d; }
 .primary:hover { background: #ffe4ae; }
 .quiet { background: rgb(10 40 33 / 0.72); border: 1px solid #5d8578; }
@@ -188,6 +188,9 @@ dialog input { height: 48px; padding: 0 14px; border: 1px solid #5d8578; border-
 }
 @media (max-width: 700px) {
   :root { --edge: 10px; }
+  /* Os dois primeiros botões cabem lado a lado. */
+  #welcome .actions { gap: 8px; }
+  #welcome .actions > * { gap: 6px; padding: 0 7px; }
   #top { gap: 8px; top: 10px; }
   #top .tool span { display: none; }
   #top > button { width: 46px; padding: 0; }

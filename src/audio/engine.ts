@@ -1,6 +1,5 @@
 import { PAGE_TURN, type SoundDef } from './catalog'
 import type { Mixer } from './mixer'
-import { isTouch } from '../touch'
 import { chain, gain } from './nodes'
 import { PaperSounds } from './paper'
 import type { Voice, VoiceCues } from './voice'
@@ -8,8 +7,9 @@ import type { Voice, VoiceCues } from './voice'
 /** Quanto o som é programado à frente; cobre a lentidão dos relógios em abas de fundo. */
 const AHEAD = 1.8
 const FADE = 0.12
-/** Som calculado de antemão no celular, em segundos: a cena 3D ocupa o processador e ele falharia. */
-const RESERVE = 0.17
+
+/** Ainda fora dos tipos do TypeScript; hoje só o Safari tem. */
+type WithAudioSession = Navigator & { audioSession?: { type: string } }
 
 interface Strip {
   gain: GainNode
@@ -48,9 +48,12 @@ export class AudioEngine {
   }
 
   /** Navegadores só liberam áudio depois de um gesto; chame a partir de um clique ou tecla. */
-  async unlock(): Promise<void> {
+  unlock(): void {
     if (!this.ctx) {
-      const ctx = new AudioContext({ latencyHint: isTouch() ? RESERVE : 'playback' })
+      // Sem isto o iPhone cala tudo quando a chave lateral está no silencioso.
+      const { audioSession } = navigator as WithAudioSession
+      if (audioSession) audioSession.type = 'playback'
+      const ctx = new AudioContext({ latencyHint: 'playback' })
       this.ctx = ctx
       this.master = gain(ctx, 0)
       const limiter = ctx.createDynamicsCompressor()
@@ -64,7 +67,9 @@ export class AudioEngine {
       this.paper.connect(this.master)
     }
     this.fetchSheets()
-    if (this.ctx.state === 'suspended') await this.ctx.resume()
+    // Depois de uma ligação ou da tela bloqueada o iPhone usa um estado só dele, 'interrupted'. E lá a
+    // promessa pode nunca se cumprir, então nada espera por ela.
+    if (!this.running) this.ctx.resume().catch(() => undefined)
     this.syncAll()
     for (const { voice } of this.strips.values()) voice.wake?.()
   }

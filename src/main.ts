@@ -33,9 +33,13 @@ const sleep = new SleepScreen($('#sleep'), $('#sounds'), mixer, audio, {
 mixer.subscribe(() => save('mixer', mixer.snapshot()))
 
 /* O navegador só libera o áudio depois de um gesto: a própria escolha serve. */
-const unlock = () => void (mixer.silenced || audio.running || audio.unlock())
+const unlock = () => {
+  if (!mixer.silenced && !audio.running) audio.unlock()
+}
 for (const type of ['pointerup', 'keydown']) addEventListener(type, unlock, { capture: true })
 mixer.subscribe(unlock)
+// Quem volta de outro aplicativo encontra o som parado no iPhone.
+document.addEventListener('visibilitychange', () => document.hidden || unlock())
 
 /* Tela inicial */
 let entry: Promise<Room | null> | null = null

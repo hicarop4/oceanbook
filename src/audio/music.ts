@@ -16,6 +16,7 @@ export function music(name: keyof typeof TRACKS): VoiceMaker {
     let next = ctx.currentTime
     let current: AudioBuffer | null = null
     let loading = false
+    let load: Promise<void> = Promise.resolve()
     let stopped = false
 
     const enter = (buffer: AudioBuffer) => {
@@ -33,10 +34,11 @@ export function music(name: keyof typeof TRACKS): VoiceMaker {
       loading = false
     }
     return {
+      settled: () => load,
       schedule(until) {
         if (loading || next > until + EARLY) return
         loading = true
-        decode(`${name}-${part + 1}`).then(enter, () => {
+        load = decode(`${name}-${part + 1}`).then(enter, () => {
           // Sem internet no meio da música, o trecho que já está aqui se repete.
           if (current) enter(current)
           else cues.onMissing()

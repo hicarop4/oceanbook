@@ -44,8 +44,13 @@ volume.
 
 **Dormir.** Uma tela escura com relógio, o mixer e um prazo para os sons pararem: 15 ou 30 minutos,
 1 ou 2 horas, ou nunca. Nos últimos três minutos o volume baixa aos poucos. Sem ninguém mexendo, a
-tela fica toda preta. A cena 3D não é desenhada enquanto isso. No celular a tela permanece ligada,
-só que preta, porque muitos navegadores calam o som quando o aparelho bloqueia.
+tela fica toda preta. A cena 3D não é desenhada enquanto isso.
+
+**Tela bloqueada.** Navegadores de celular calam o som calculado na hora quando o aparelho bloqueia.
+Por isso, segundos depois da última mudança no mixer, os sons ligados são misturados em uma faixa só
+(`src/audio/bed.ts`), que toca em repetição como uma música comum e quase não usa o processador. Até
+ela ficar pronta, a tela de dormir mantém o celular aceso. Com um arquivo da pessoa ligado, o som
+continua ao vivo e para no bloqueio.
 
 **Imagem.** Começa em uma qualidade leve, com as bordas suavizadas. Se o aparelho não mantiver o
 movimento fluido, o leitor reduz sombras, reflexos e resolução aos poucos, e tenta subir de novo

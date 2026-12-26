@@ -6,6 +6,8 @@ export interface Voice {
   tune?(character: number): void
   /** Tenta de novo o que o navegador barrou antes do primeiro gesto. */
   wake?(): void
+  /** Cumpre-se quando o que já foi pedido terminou de baixar, ou falhou. */
+  settled(): Promise<unknown>
   /** Encerra as fontes contínuas. */
   stop(): void
 }

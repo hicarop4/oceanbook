@@ -30,6 +30,17 @@ export function pan(ctx: BaseAudioContext, value: number): StereoPannerNode {
   return node
 }
 
+/** Segura os picos quando muitos sons se somam. */
+export function limiter(ctx: BaseAudioContext): DynamicsCompressorNode {
+  const node = ctx.createDynamicsCompressor()
+  node.threshold.value = -9
+  node.knee.value = 8
+  node.ratio.value = 12
+  node.attack.value = 0.004
+  node.release.value = 0.22
+  return node
+}
+
 /** Liga os nós em série e devolve o primeiro. */
 export function chain<T extends AudioNode>(first: T, ...rest: AudioNode[]): T {
   rest.reduce<AudioNode>((from, to) => from.connect(to), first)

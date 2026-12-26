@@ -23,18 +23,19 @@ function scene(calm: string, intense: string, blend = 2): VoiceMaker {
       for (const { level, amount } of layers) level.gain.setTargetAtTime(amount(c) * strength, ctx.currentTime, 0.3)
     }
 
-    for (const { name, level } of layers) {
+    const loads = layers.map(({ name, level }) => {
       level.connect(out)
-      void decode(name).then((buffer) => {
+      return decode(name).then((buffer) => {
         if (stopped) return
         const source = loop(ctx, seamless(buffer, blend))
         sources.push(source)
         source.connect(level)
         tune(current)
       }, cues.onMissing)
-    }
+    })
     return {
       tune,
+      settled: () => Promise.all(loads),
       stop() {
         stopped = true
         for (const source of sources) source.stop()
@@ -61,7 +62,7 @@ export const storm: VoiceMaker = (ctx, out, character, cues) => {
   let next = ctx.currentTime + 1
   let last = ''
   let stopped = false
-  for (const name of [...NEAR, ...FAR]) void decode(name).then((buffer) => claps.set(name, buffer), cues.onMissing)
+  const loads = [...NEAR, ...FAR].map((name) => decode(name).then((buffer) => void claps.set(name, buffer), cues.onMissing))
 
   const pause = () => mix(34, 7, frequency) * between(random, 0.6, 1.5)
 
@@ -84,6 +85,7 @@ export const storm: VoiceMaker = (ctx, out, character, cues) => {
   }
 
   return {
+    settled: () => Promise.all(loads),
     schedule(until) {
       if (stopped || !claps.size) return
       next = Math.max(next, ctx.currentTime)

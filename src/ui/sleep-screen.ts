@@ -124,6 +124,7 @@ export class SleepScreen {
       this.mixer.setSilenced(true)
     }
     this.audio.fade = this.timer.level(now)
+    this.holdScreen()
     this.show()
   }
 
@@ -153,8 +154,8 @@ export class SleepScreen {
     return [...mixer.ids('ambience'), ...mixer.ids('music')].some((id) => mixer.gain(id) > 0)
   }
 
-  /** Celular bloqueado costuma calar o navegador: enquanto houver som, ele fica aceso, só que preto. */
+  /** O som ao vivo para se o celular bloquear, então a tela fica acesa, só que preta, até a faixa única assumir. */
   private holdScreen(): void {
-    if (isTouch()) void this.screen.hold(this.open && this.playing && this.mixer.masterGain() > 0)
+    if (isTouch()) void this.screen.hold(this.open && this.playing && this.mixer.masterGain() > 0 && !this.audio.lockProof)
   }
 }

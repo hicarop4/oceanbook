@@ -13,7 +13,6 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
-from scipy.ndimage import gaussian_filter1d
 from scipy.signal import butter, sosfilt, sosfiltfilt
 
 RATE = 32000
@@ -39,9 +38,6 @@ BEDS = {
     "grilo": (BSB.format("1020"), 0.0, 36.0, 1500, -25, 64),
     "grilos-muitos": (BSB.format("1880"), 60.0, 34.0, 700, -25, 80),
 }
-
-# Embalam o sono, então não podem crescer nem estalar.
-STEADY = {"chuva-leve", "chuva-forte"}
 
 # Trovões: origem, início, duração. O chiado da chuva ao fundo some junto com o estrondo.
 CLAPS = {
@@ -116,18 +112,6 @@ def limited(x: np.ndarray, ceiling=0.89) -> np.ndarray:
     return x * gain[:, None]
 
 
-def steady(x: np.ndarray, crest=4.0) -> np.ndarray:
-    """Volume igual do começo ao fim. Gotas que saltam mais de `crest` vezes o nível médio são abaixadas."""
-    for _ in range(3):
-        # Em blocos de 10 ms, suavizados por mais de um segundo.
-        n = RATE // 100
-        power = (x[: len(x) // n * n] ** 2).mean(axis=1).reshape(-1, n).mean(axis=1)
-        level = np.sqrt(gaussian_filter1d(power, 60, mode="nearest"))
-        x = x / np.interp(np.arange(len(x)), np.arange(len(level)) * n + n / 2, level)[:, None]
-        x = limited(x, crest)
-    return x
-
-
 def write(name: str, x: np.ndarray, kbps: int, channels=2) -> None:
     subprocess.run(
         ["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "f32le", "-ar", str(RATE), "-ac", "2", "-i", "-", "-ac", str(channels),
@@ -140,8 +124,6 @@ def write(name: str, x: np.ndarray, kbps: int, channels=2) -> None:
 def bed(name: str, folder: Path) -> None:
     url, start, seconds, low, target, kbps = BEDS[name]
     x = filtered(read(fetch(url, folder), start, seconds), "highpass", low)
-    if name in STEADY:
-        x = steady(x)
     x *= 10 ** ((target - loudness(x)) / 20)
     write(name, limited(x), kbps)
 

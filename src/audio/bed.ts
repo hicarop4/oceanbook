@@ -21,12 +21,10 @@ export interface Bed {
 /** A taxa das gravações: mais que isso só ocuparia memória. */
 const RATE = 32000
 const CYCLE = 180
-/** Duração do arquivo: a cada recomeço o navegador deixa um respiro, então ele precisa ser raro. */
+/** Duração do arquivo: o fim emenda no começo, mas o navegador pode deixar um respiro ali, então o recomeço precisa ser raro. */
 const LENGTH = 30 * 60
 /** Quanto o fim de um trecho soa por cima do começo do seguinte. Cobre o fim das notas de uma música. */
 const OVERLAP = 7
-/** Subida no começo do arquivo e descida no fim. */
-const EDGE = 0.8
 
 /**
  * Mistura os sons ligados em uma faixa só. Um arquivo tocando é o que o celular mantém com a tela
@@ -61,7 +59,7 @@ export async function makeBed(layers: Layer[], master: number): Promise<Bed> {
   if (missing) throw new Error('faltou uma gravação para a faixa')
   const sound = await ctx.startRendering()
   const channels = [sound.getChannelData(0), sound.getChannelData(1)].map((data) => wrap(data, Math.round(cycle * RATE)))
-  return { file: wav(await pcm(channels), RATE, Math.round(LENGTH / cycle), EDGE * RATE), cycle, strikes }
+  return { file: wav(await pcm(channels), RATE, Math.round(LENGTH / cycle)), cycle, strikes }
 }
 
 /** Entrada e saída que se completam: somadas pelo `wrap`, a chuva não sobe nem desce na emenda. */

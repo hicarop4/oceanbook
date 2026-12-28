@@ -18,10 +18,9 @@ export async function pcm(channels: Float32Array[]): Promise<Int16Array<ArrayBuf
 
 /**
  * Arquivo WAV estéreo com o trecho repetido `times` vezes. As repetições apontam para o mesmo pedaço de
- * memória, então meia hora ocupa o mesmo que um trecho. Só o começo e o fim do arquivo sobem e descem
- * em `edge` quadros, para ele entrar e recomeçar sem estalo.
+ * memória, então meia hora ocupa o mesmo que um trecho.
  */
-export function wav(samples: Int16Array<ArrayBuffer>, sampleRate: number, times: number, edge: number): Blob {
+export function wav(samples: Int16Array<ArrayBuffer>, sampleRate: number, times: number): Blob {
   const block = 4
   const bytes = samples.byteLength * times
   const header = new DataView(new ArrayBuffer(HEADER))
@@ -39,10 +38,5 @@ export function wav(samples: Int16Array<ArrayBuffer>, sampleRate: number, times:
   text(36, 'data')
   header.setUint32(40, bytes, true)
 
-  const rise = samples.slice(0, edge * 2).map((value, i) => (value * Math.floor(i / 2)) / edge)
-  const fall = samples.slice(-edge * 2).map((value, i) => (value * (edge - 1 - Math.floor(i / 2))) / edge)
-  const piece = new Blob([samples])
-  const middle = [piece.slice(edge * block), ...Array<Blob>(times - 1).fill(piece)]
-  const last = middle.pop()!
-  return new Blob([header, rise, ...middle, last.slice(0, last.size - edge * block), fall], { type: 'audio/wav' })
+  return new Blob([header, ...Array<Blob>(times).fill(new Blob([samples]))], { type: 'audio/wav' })
 }

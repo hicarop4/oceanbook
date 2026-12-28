@@ -73,7 +73,7 @@ beforeEach(() => {
   vi.useFakeTimers()
   audioSession.type = 'auto'
   FakeContext.stuck = FakeAudio.blocked = false
-  vi.mocked(makeBed).mockReset().mockResolvedValue({ file: new Blob(['faixa']), strikes: [] })
+  vi.mocked(makeBed).mockReset().mockResolvedValue({ file: new Blob(['faixa']), cycle: 10, strikes: [] })
   vi.stubGlobal('window', globalThis)
   vi.stubGlobal('document', { baseURI: 'https://exemplo.test/' })
   vi.stubGlobal('AudioContext', FakeContext)
@@ -184,19 +184,19 @@ describe('faixa única para a tela bloqueada', () => {
     expect(FakeContext.last.state).toBe('running')
   })
 
-  it('avisa de cada relâmpago uma vez por volta da faixa', async () => {
-    vi.mocked(makeBed).mockResolvedValue({ file: new Blob(['faixa']), strikes: [{ at: 5, power: 0.7 }] })
+  it('avisa de cada relâmpago uma vez por trecho', async () => {
+    vi.mocked(makeBed).mockResolvedValue({ file: new Blob(['faixa']), cycle: 10, strikes: [{ at: 5, power: 0.7 }] })
     const { onStrike } = setup()
     await vi.advanceTimersByTimeAsync(4000)
-    const run = async () => {
-      for (let t = 0; t < 10; t += 0.35) {
+    const run = async (from: number) => {
+      for (let t = from; t < from + 10; t += 0.35) {
         FakeAudio.last.currentTime = t
         await vi.advanceTimersByTimeAsync(350)
       }
     }
-    await run()
+    await run(0)
     expect(onStrike).toHaveBeenCalledOnce()
-    await run()
+    await run(10)
     expect(onStrike).toHaveBeenCalledTimes(2)
   })
 })

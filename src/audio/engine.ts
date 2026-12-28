@@ -47,12 +47,12 @@ export class AudioEngine {
   private faded = 1
   private resting = 0
   private player: Player | null = null
-  private bed: { key: string; strikes: Bed['strikes'] } | null = null
+  private bed: ({ key: string } & Omit<Bed, 'file'>) | null = null
   /** A faixa está no lugar dos sons ao vivo. */
   private onBed = false
   private calming = 0
   private mixing = false
-  /** Até que ponto da faixa os relâmpagos já foram avisados, em segundos. */
+  /** Até que ponto do trecho os relâmpagos já foram avisados, em segundos. */
   private struck = 0
 
   constructor(
@@ -205,10 +205,10 @@ export class AudioEngine {
     if (this.mixing || !layers) return
     this.mixing = true
     try {
-      const { file, strikes } = await makeBed(layers, this.mixer.masterGain())
+      const { file, ...rest } = await makeBed(layers, this.mixer.masterGain())
       if (this.mixer.silenced || key === this.mixKey()) {
         this.player!.load(file)
-        this.bed = { key: key!, strikes }
+        this.bed = { key: key!, ...rest }
       }
     } catch (error) {
       console.warn('Os sons seguem ao vivo, sem a faixa única', error)
@@ -222,7 +222,7 @@ export class AudioEngine {
   private async playBed(): Promise<void> {
     if (this.lockProof) return
     this.onBed = true
-    this.struck = this.player!.time
+    this.struck = this.player!.time % this.bed!.cycle
     try {
       await this.player!.play()
     } catch {
@@ -305,11 +305,12 @@ export class AudioEngine {
 
   /** Avisa dos relâmpagos da faixa que caem até a próxima checagem. */
   private strike(): void {
-    const { time } = this.player!
+    const { cycle, strikes } = this.bed!
+    const time = this.player!.time % cycle
     const until = time + TICK / 1000
-    // A faixa recomeçou.
+    // O trecho recomeçou.
     if (time < this.struck - 1) this.struck = 0
-    for (const { at, power } of this.bed!.strikes) if (at >= this.struck && at < until) this.cues.onStrike(power, at - time)
+    for (const { at, power } of strikes) if (at >= this.struck && at < until) this.cues.onStrike(power, at - time)
     this.struck = until
   }
 

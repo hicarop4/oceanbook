@@ -1,7 +1,7 @@
 import type { SoundDef } from './catalog'
 import { chain, gain, limiter } from './nodes'
 import { PARTS, TRACKS } from './tracks'
-import { wav } from './wav'
+import { pcm, wav } from './wav'
 
 export interface Layer {
   sound: SoundDef
@@ -12,15 +12,21 @@ export interface Layer {
 
 export interface Bed {
   file: Blob
-  /** Relâmpagos da faixa, para a cena acompanhar os trovões. */
+  /** Duração do trecho que se repete dentro do arquivo, em segundos. */
+  cycle: number
+  /** Relâmpagos de cada trecho, para a cena acompanhar os trovões. */
   strikes: { at: number; power: number }[]
 }
 
 /** A taxa das gravações: mais que isso só ocuparia memória. */
 const RATE = 32000
-const SECONDS = 180
-/** A faixa se repete baixando e subindo rápido, porque o navegador deixa um respiro na emenda. */
-const SEAM = 0.8
+const CYCLE = 180
+/** Duração do arquivo: a cada recomeço o navegador deixa um respiro, então ele precisa ser raro. */
+const LENGTH = 30 * 60
+/** Quanto o fim de um trecho soa por cima do começo do seguinte. Cobre o fim das notas de uma música. */
+const OVERLAP = 7
+/** Subida no começo do arquivo e descida no fim. */
+const EDGE = 0.8
 
 /**
  * Mistura os sons ligados em uma faixa só. Um arquivo tocando é o que o celular mantém com a tela
@@ -29,8 +35,8 @@ const SEAM = 0.8
 export async function makeBed(layers: Layer[], master: number): Promise<Bed> {
   // Com música, a faixa dura o ciclo inteiro dela, para não cortá-la no meio.
   const song = layers.find(({ sound }) => sound.id in TRACKS)
-  const seconds = song ? PARTS * TRACKS[song.sound.id as keyof typeof TRACKS] : SECONDS
-  const ctx = new OfflineAudioContext(2, Math.round(seconds * RATE), RATE)
+  const cycle = song ? PARTS * TRACKS[song.sound.id as keyof typeof TRACKS] : CYCLE
+  const ctx = new OfflineAudioContext(2, Math.round((cycle + OVERLAP) * RATE), RATE)
   const strikes: Bed['strikes'] = []
   let missing = false
   const cues = {
@@ -39,24 +45,34 @@ export async function makeBed(layers: Layer[], master: number): Promise<Bed> {
   }
 
   const mix = gain(ctx, master)
-  const seam = gain(ctx, 0)
-  seam.gain.setValueAtTime(0, 0)
-  seam.gain.linearRampToValueAtTime(1, SEAM)
-  seam.gain.setValueAtTime(1, seconds - SEAM)
-  seam.gain.linearRampToValueAtTime(0, seconds)
-  chain(mix, limiter(ctx), seam, ctx.destination)
+  chain(mix, limiter(ctx), ctx.destination)
 
   const voices = layers.map(({ sound, level, character }) => {
     const strip = gain(ctx, level)
+    if (sound.kind === 'ambience') blendEnds(strip.gain, level, cycle)
     strip.connect(mix)
     return sound.make(ctx, strip, character, cues)
   })
   // A cada volta entra um trecho de cada música; os trovões precisam da segunda, já baixados.
   for (let round = 0; round < PARTS; round++) {
-    for (const voice of voices) voice.schedule?.(seconds)
+    for (const voice of voices) voice.schedule?.(cycle)
     await Promise.all(voices.map((voice) => voice.settled()))
   }
   if (missing) throw new Error('faltou uma gravação para a faixa')
   const sound = await ctx.startRendering()
-  return { file: await wav([sound.getChannelData(0), sound.getChannelData(1)], RATE), strikes }
+  const channels = [sound.getChannelData(0), sound.getChannelData(1)].map((data) => wrap(data, Math.round(cycle * RATE)))
+  return { file: wav(await pcm(channels), RATE, Math.round(LENGTH / cycle), EDGE * RATE), cycle, strikes }
+}
+
+/** Entrada e saída que se completam: somadas pelo `wrap`, a chuva não sobe nem desce na emenda. */
+function blendEnds(target: AudioParam, level: number, cycle: number): void {
+  const rise = Float32Array.from({ length: 129 }, (_, i) => level * Math.sin((i / 128) * (Math.PI / 2)))
+  target.setValueCurveAtTime(rise, 0, OVERLAP)
+  target.setValueCurveAtTime(rise.toReversed(), cycle, OVERLAP)
+}
+
+/** Soma ao começo o que passou de `length`, para o trecho se repetir sem emenda. */
+export function wrap(data: Float32Array, length: number): Float32Array {
+  for (let i = length; i < data.length; i++) data[i - length] += data[i]
+  return data.subarray(0, length)
 }

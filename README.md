@@ -48,7 +48,8 @@ tela fica toda preta. A cena 3D não é desenhada enquanto isso.
 
 **Tela bloqueada.** Navegadores de celular calam o som calculado na hora quando o aparelho bloqueia.
 Por isso, segundos depois da última mudança no mixer, os sons ligados são misturados em uma faixa só
-(`src/audio/bed.ts`), que toca em repetição como uma música comum e quase não usa o processador. Até
+(`src/audio/bed.ts`), que toca como uma música comum e quase não usa o processador. Ela dura 30
+minutos: um trecho de uns 3 minutos repetido sem emenda, que não baixa nada a mais da internet. Até
 ela ficar pronta, a tela de dormir mantém o celular aceso. Com um arquivo da pessoa ligado, o som
 continua ao vivo e para no bloqueio.
 
